@@ -1,21 +1,27 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# ProGuard / R8 Rules for SumNote Capacitor Android Application
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Keep Capacitor Plugin infrastructure and methods
+-keep public class * extends com.getcapacitor.Plugin { *; }
+-keep public class com.getcapacitor.** { *; }
+-keepattributes *Annotation*
+-keepattributes JavascriptInterface
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep custom native plugins and main activity
+-keep class com.sumnote.app.** { *; }
+-keepclassmembers class com.sumnote.app.** {
+    public *;
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep all Capacitor plugin methods invoked via reflection from JavaScript
+-keepclassmembers class * {
+    @com.getcapacitor.PluginMethod public *;
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+# Keep AndroidX core splashscreen & compat
+-keep class androidx.core.splashscreen.** { *; }
+-dontwarn androidx.core.splashscreen.**
+
+# Optimize line numbers for smaller bytecode
+-renamesourcefileattribute SourceFile
+-keepattributes SourceFile,LineNumberTable

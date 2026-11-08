@@ -59,12 +59,13 @@ jobs:
       - name: Copy and Rename APKs
         run: |
           mkdir -p build-output
-          if [ -f android/app/build/outputs/apk/debug/app-debug.apk ]; then
-            cp android/app/build/outputs/apk/debug/app-debug.apk build-output/SumNote-debug.apk
-            echo "Debug APK copied to build-output/SumNote-debug.apk"
-          fi
-          if [ -f android/app/build/outputs/apk/release/app-release-unsigned.apk ]; then
-            cp android/app/build/outputs/apk/release/app-release-unsigned.apk build-output/SumNote-release-unsigned.apk
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk build-output/SumNote-v1.0.apk
+            echo "Release APK copied to build-output/SumNote-v1.0.apk"
+          elif [ -f android/app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release-unsigned.apk build-output/SumNote-v1.0.apk
+          elif [ -f android/app/build/outputs/apk/debug/app-debug.apk ]; then
+            cp android/app/build/outputs/apk/debug/app-debug.apk build-output/SumNote-v1.0.apk
           fi
 
       - name: Upload Debug APK Artifact
