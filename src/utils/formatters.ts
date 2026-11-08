@@ -152,8 +152,20 @@ export function generateTextSummary(
   if (filtered.length === 0) {
     lines.push('No cash entered.');
   } else {
-    filtered.forEach((i) => {
-      lines.push(`₹${formatNumberOnly(i.denomination)} × ${formatNumberOnly(i.quantity)} = ₹${formatNumberOnly(i.amount)}`);
+    // Fixed-width column alignment for denominations, multiplication signs, quantities, equals signs, and amounts
+    const formattedRows = filtered.map((i) => ({
+      denomStr: `₹${formatNumberOnly(i.denomination)}`,
+      qtyStr: formatNumberOnly(i.quantity),
+      amountStr: `₹${formatNumberOnly(i.amount)}`,
+    }));
+
+    const maxDenomLen = Math.max(...formattedRows.map((r) => r.denomStr.length));
+    const maxQtyLen = Math.max(...formattedRows.map((r) => r.qtyStr.length));
+
+    formattedRows.forEach((r) => {
+      const paddedDenom = r.denomStr.padEnd(maxDenomLen, ' ');
+      const paddedQty = r.qtyStr.padEnd(maxQtyLen, ' ');
+      lines.push(`${paddedDenom}  ×  ${paddedQty}  =  ${r.amountStr}`);
     });
   }
 
