@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core';
 
 import { ActiveTab, AppSettings, DenominationItem, NoteItem, QuantityMap } from './types';
 import { storage, DEFAULT_DENOMINATIONS } from './utils/storage';
+import { formatCurrency, formatDateLabel } from './utils/formatters';
 import { Header } from './components/Header';
 import { CashCalculator } from './components/CashCalculator';
 import { StandardCalculator } from './components/StandardCalculator';
@@ -13,8 +14,8 @@ import { SettingsSection } from './components/SettingsSection';
 import { BottomNavigation } from './components/BottomNavigation';
 import { AddDenominationModal } from './components/AddDenominationModal';
 import { ShareSheet } from './components/ShareSheet';
+import { SaveNoteDialog } from './components/SaveNoteDialog';
 import { DateTimePromptModal } from './components/DateTimePromptModal';
-import { AddNoteModal } from './components/AddNoteModal';
 import { Toast, ToastMessage } from './components/Toast';
 
 export const App: React.FC = () => {
@@ -29,22 +30,15 @@ export const App: React.FC = () => {
   const [notes, setNotes] = useState<NoteItem[]>(() => storage.getNotes());
   const [settings, setSettings] = useState<AppSettings>(() => storage.getSettings());
 
-  // UI Modals & Overlays
+  // UI Overlays & Dialogs
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
   const [isShareOpen, setIsShareOpen] = useState<boolean>(false);
+  const [isSaveNoteDialogOpen, setIsSaveNoteDialogOpen] = useState<boolean>(false);
   const [isDateTimePromptOpen, setIsDateTimePromptOpen] = useState<boolean>(false);
-  const [isAddNoteModalOpen, setIsAddNoteModalOpen] = useState<boolean>(false);
-  const [activeCashSnapshot, setActiveCashSnapshot] = useState<{
-    totalNotes: number;
-    grandTotal: number;
-    entries: { denom: number; qty: number; amount: number }[];
-  } | null>(null);
-  const [noteModalInitialTitle, setNoteModalInitialTitle] = useState<string>('');
-  const [noteModalInitialContent, setNoteModalInitialContent] = useState<string>('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  // Apply Theme
+  // Apply Theme & Status Bar
   useEffect(() => {
     if (settings.theme === 'dark') {
       document.documentElement.classList.add('dark');
@@ -72,7 +66,7 @@ export const App: React.FC = () => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Sync to Storage
+  // Sync with Local Storage
   useEffect(() => {
     storage.setDenominations(denominations);
   }, [denominations]);
@@ -89,17 +83,17 @@ export const App: React.FC = () => {
     storage.setSettings(settings);
   }, [settings]);
 
-  // Android Hardware Back-Button Handling
+  // Android Hardware Back Button Listener
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
 
     const backListener = CapApp.addListener('backButton', () => {
-      if (isAddModalOpen) {
-        setIsAddModalOpen(false);
+      if (isSaveNoteDialogOpen) {
+        setIsSaveNoteDialogOpen(false);
       } else if (isDateTimePromptOpen) {
         setIsDateTimePromptOpen(false);
-      } else if (isAddNoteModalOpen) {
-        setIsAddNoteModalOpen(false);
+      } else if (isAddModalOpen) {
+        setIsAddModalOpen(false);
       } else if (isShareOpen) {
         setIsShareOpen(false);
       } else if (isEditMode) {
@@ -114,9 +108,16 @@ export const App: React.FC = () => {
     return () => {
       backListener.then((sub) => sub.remove()).catch(() => {});
     };
-  }, [isAddModalOpen, isDateTimePromptOpen, isAddNoteModalOpen, isShareOpen, isEditMode, activeTab]);
+  }, [
+    isSaveNoteDialogOpen,
+    isDateTimePromptOpen,
+    isAddModalOpen,
+    isShareOpen,
+    isEditMode,
+    activeTab,
+  ]);
 
-  // Denominations Handlers
+  // Denominations & Quantity Handlers
   const handleQuantityChange = useCallback((denomId: string, qty: number) => {
     setQuantities((prev) => ({
       ...prev,
@@ -168,23 +169,24 @@ export const App: React.FC = () => {
     }
   };
 
-  // Open Share Flow with Date & Time Prompt check
+  // Trigger Share Flow (handles Date & Time prompt on first use)
   const handleOpenShare = () => {
-    if (settings.includeDateTimeInShare === undefined) {
+    if (settings.includeDateTimeInShare === null) {
+      // Prompt user on first use as required by Section 15
       setIsDateTimePromptOpen(true);
     } else {
       setIsShareOpen(true);
     }
   };
 
-  const handleDateTimeChoice = (include: boolean) => {
+  const handleDateTimePromptSelect = (include: boolean) => {
     setSettings((prev) => ({ ...prev, includeDateTimeInShare: include }));
     setIsDateTimePromptOpen(false);
     setIsShareOpen(true);
   };
 
-  // Open Add Note Modal from Cash Calculator
-  const handleOpenSaveNote = () => {
+  // Save Note with Custom or Default Title (Section 2)
+  const handleConfirmSaveNote = (title?: string) => {
     const entries = denominations
       .filter((d) => (quantities[d.id] || 0) > 0)
       .map((d) => ({
@@ -194,34 +196,32 @@ export const App: React.FC = () => {
       }));
 
     if (entries.length === 0) {
-      showToast('info', 'Enter cash quantities before saving');
+      showToast('info', 'Please enter cash quantities first');
       return;
     }
 
     const totalNotes = entries.reduce((acc, e) => acc + e.qty, 0);
     const grandTotal = entries.reduce((acc, e) => acc + e.amount, 0);
 
-    setActiveCashSnapshot({
-      totalNotes,
-      grandTotal,
-      entries,
-    });
-    setNoteModalInitialTitle('');
-    setNoteModalInitialContent(`Received ${settings.currencySymbol}${grandTotal.toLocaleString('en-IN')} from today's collection.`);
-    setIsAddNoteModalOpen(true);
-  };
+    const finalTitle = title?.trim() || `Cash Summary – ${formatDateLabel()}`;
 
-  const handleSaveNoteFromModal = (title: string, content: string, cashSnapshot?: any) => {
     const newNote: NoteItem = {
       id: Date.now().toString(),
-      title,
-      content,
+      title: finalTitle,
+      content: `Total Notes: ${totalNotes} • Grand Total: ${settings.currencySymbol}${grandTotal.toLocaleString('en-IN')}`,
       createdAt: Date.now(),
       updatedAt: Date.now(),
-      cashSnapshot,
+      cashSnapshot: {
+        totalNotes,
+        grandTotal,
+        entries,
+        currencySymbol: settings.currencySymbol,
+        timestamp: Date.now(),
+      },
     };
+
     setNotes((prev) => [newNote, ...prev]);
-    showToast('success', 'Note saved successfully!');
+    showToast('success', `Saved: "${finalTitle}"`);
   };
 
   // Notes CRUD
@@ -238,7 +238,7 @@ export const App: React.FC = () => {
     } else {
       const created: NoteItem = {
         id: Date.now().toString(),
-        title: noteData.title || 'Untitled Note',
+        title: noteData.title || `Cash Summary – ${formatDateLabel()}`,
         content: noteData.content || '',
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -258,10 +258,11 @@ export const App: React.FC = () => {
     setQuantities({});
     setNotes([]);
     setDenominations(DEFAULT_DENOMINATIONS);
+    setSettings((prev) => ({ ...prev, includeDateTimeInShare: null }));
     showToast('info', 'All data reset to initial state');
   };
 
-  // Calculations for share sheet
+  // Calculation Items
   const calculationItems = denominations.map((d) => ({
     denomination: d.value,
     quantity: quantities[d.id] || 0,
@@ -273,7 +274,7 @@ export const App: React.FC = () => {
   const hasQuantities = totalNotes > 0;
 
   return (
-    <div className="min-h-screen bg-warmWhite dark:bg-navy-dark text-darkText dark:text-gray-100 font-sans selection:bg-teal selection:text-white">
+    <div className="min-h-screen bg-warmWhite dark:bg-navy-dark text-darkText dark:text-gray-100 font-sans selection:bg-teal selection:text-white flex flex-col w-full overflow-x-hidden">
       {/* Toast Alerts */}
       <Toast toasts={toasts} onDismiss={dismissToast} />
 
@@ -289,7 +290,7 @@ export const App: React.FC = () => {
       />
 
       {/* Main Tab Views */}
-      <main className="w-full">
+      <main className="w-full flex-1">
         {activeTab === 'cash' && (
           <CashCalculator
             denominations={denominations}
@@ -301,7 +302,7 @@ export const App: React.FC = () => {
             currencySymbol={settings.currencySymbol}
             showNumberWords={settings.showNumberWords}
             onOpenShare={handleOpenShare}
-            onSaveAsNote={handleOpenSaveNote}
+            onOpenSaveNoteDialog={() => setIsSaveNoteDialogOpen(true)}
             onResetQuantities={handleResetQuantities}
           />
         )}
@@ -314,6 +315,8 @@ export const App: React.FC = () => {
             onSaveNote={handleSaveNote}
             onDeleteNote={handleDeleteNote}
             currencySymbol={settings.currencySymbol}
+            includeDateTime={!!settings.includeDateTimeInShare}
+            onShowToast={showToast}
           />
         )}
 
@@ -339,25 +342,30 @@ export const App: React.FC = () => {
         currencySymbol={settings.currencySymbol}
       />
 
-      {/* Date & Time Choice Prompt Modal */}
+      {/* Save Note Dialog (Section 2: Add Title / Save Without Title) */}
+      <SaveNoteDialog
+        isOpen={isSaveNoteDialogOpen}
+        onClose={() => setIsSaveNoteDialogOpen(false)}
+        onSave={handleConfirmSaveNote}
+        totalNotes={totalNotes}
+        grandTotalFormatted={formatCurrency(grandTotal, settings.currencySymbol)}
+      />
+
+      {/* Date & Time Prompt Modal (Section 15) */}
       <DateTimePromptModal
         isOpen={isDateTimePromptOpen}
-        onSelect={handleDateTimeChoice}
-        onClose={() => setIsDateTimePromptOpen(false)}
+        onSelect={handleDateTimePromptSelect}
+        onClose={() => {
+          setIsDateTimePromptOpen(false);
+          // If closed without selection, default to false and open share sheet
+          if (settings.includeDateTimeInShare === null) {
+            setSettings((prev) => ({ ...prev, includeDateTimeInShare: false }));
+          }
+          setIsShareOpen(true);
+        }}
       />
 
-      {/* Add Note Modal (Asks for Title & Content) */}
-      <AddNoteModal
-        isOpen={isAddNoteModalOpen}
-        onClose={() => setIsAddNoteModalOpen(false)}
-        onSave={handleSaveNoteFromModal}
-        initialTitle={noteModalInitialTitle}
-        initialContent={noteModalInitialContent}
-        cashSnapshot={activeCashSnapshot}
-        currencySymbol={settings.currencySymbol}
-      />
-
-      {/* Share Bottom Sheet */}
+      {/* Share Bottom Sheet (Section 14 & 15) */}
       <ShareSheet
         isOpen={isShareOpen}
         onClose={() => setIsShareOpen(false)}
@@ -365,8 +373,12 @@ export const App: React.FC = () => {
         totalNotes={totalNotes}
         grandTotal={grandTotal}
         currencySymbol={settings.currencySymbol}
-        includeDateTime={settings.includeDateTimeInShare ?? true}
+        includeDateTime={!!settings.includeDateTimeInShare}
         onShowToast={showToast}
+        onOpenDateTimePrompt={() => {
+          setIsShareOpen(false);
+          setIsDateTimePromptOpen(true);
+        }}
       />
     </div>
   );

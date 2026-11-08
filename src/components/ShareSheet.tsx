@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Share2, FileText, Image as ImageIcon, Copy, Download, X, Check, Loader2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Share2, FileText, Image as ImageIcon, Copy, Download, X, Check, Loader2, Calendar } from 'lucide-react';
 import { Share } from '@capacitor/share';
+import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Capacitor } from '@capacitor/core';
 import { generateReceiptImage } from '../utils/imageGenerator';
 import { generateTextSummary } from '../utils/formatters';
@@ -14,6 +15,7 @@ interface ShareSheetProps {
   currencySymbol: string;
   includeDateTime: boolean;
   onShowToast: (type: 'success' | 'error' | 'info', message: string) => void;
+  onOpenDateTimePrompt?: () => void;
 }
 
 export const ShareSheet: React.FC<ShareSheetProps> = ({
@@ -25,22 +27,16 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
   currencySymbol,
   includeDateTime,
   onShowToast,
+  onOpenDateTimePrompt,
 }) => {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageBlob, setImageBlob] = useState<Blob | null>(null);
+  const [imageBase64, setImageBase64] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [isSharing, setIsSharing] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
 
-  // Fresh timestamp every time the sheet opens
-  const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
-
-  useEffect(() => {
-    if (isOpen) {
-      setCurrentDate(new Date());
-    }
-  }, [isOpen]);
-
-  // Generate preview whenever sheet opens or items change
+  // Generate image receipt dynamically based on latest calculation
   useEffect(() => {
     if (!isOpen) return;
 
@@ -53,118 +49,139 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
       grandTotal,
       currencySymbol,
       includeDateTime,
-      date: currentDate,
+      date: new Date(),
     })
       .then((res) => {
         if (isMounted) {
           setImagePreview(res.dataUrl);
           setImageBlob(res.blob);
+          setImageBase64(res.base64);
           setIsGenerating(false);
         }
       })
       .catch((err) => {
-        console.error('Failed to generate image preview', err);
-        if (isMounted) setIsGenerating(false);
+        console.error('Failed to generate image receipt', err);
+        if (isMounted) {
+          setIsGenerating(false);
+          onShowToast('error', 'Could not generate receipt image');
+        }
       });
 
     return () => {
       isMounted = false;
     };
-  }, [isOpen, items, totalNotes, grandTotal, currencySymbol, includeDateTime, currentDate]);
-
-  const textSummary = useMemo(() => {
-    return generateTextSummary(
-      items,
-      totalNotes,
-      grandTotal,
-      currencySymbol,
-      includeDateTime,
-      currentDate
-    );
-  }, [items, totalNotes, grandTotal, currencySymbol, includeDateTime, currentDate]);
+  }, [isOpen, items, totalNotes, grandTotal, currencySymbol, includeDateTime]);
 
   if (!isOpen) return null;
 
+  const textSummary = generateTextSummary(
+    items,
+    totalNotes,
+    grandTotal,
+    currencySymbol,
+    includeDateTime,
+    new Date()
+  );
+
   // 1. Share as Text
   const handleShareText = async () => {
+    setIsSharing(true);
     try {
       if (Capacitor.isNativePlatform()) {
         await Share.share({
-          title: 'CASH SUMMARY',
+          title: 'SumNote Cash Summary',
           text: textSummary,
-          dialogTitle: 'Share Cash Summary',
+          dialogTitle: 'Share Cash Calculation',
         });
-        onShowToast('success', 'Shared successfully');
+        onShowToast('success', 'Shared calculation text');
       } else if (navigator.share) {
         await navigator.share({
-          title: 'CASH SUMMARY',
+          title: 'SumNote Cash Summary',
           text: textSummary,
         });
-        onShowToast('success', 'Shared successfully');
+        onShowToast('success', 'Shared calculation text');
       } else {
         await navigator.clipboard.writeText(textSummary);
-        onShowToast('success', 'Copied text to clipboard');
+        onShowToast('success', 'Copied text to clipboard (Share unavailable)');
       }
       onClose();
     } catch (e: any) {
       if (e?.name !== 'AbortError') {
         try {
           await navigator.clipboard.writeText(textSummary);
-          onShowToast('info', 'Copied text to clipboard (Share unavailable)');
+          onShowToast('info', 'Text copied to clipboard');
           onClose();
         } catch {
           onShowToast('error', 'Could not share text');
         }
       }
+    } finally {
+      setIsSharing(false);
     }
   };
 
-  // 2. Share as Image
+  // 2. Share as Image (Fixed: Actual PNG file attachment via Capacitor Filesystem & Web Share)
   const handleShareImage = async () => {
-    if (!imageBlob || !imagePreview) {
-      onShowToast('info', 'Please wait for image generation...');
+    if (!imageBase64 || !imageBlob) {
+      onShowToast('info', 'Please wait for image to finish generating...');
       return;
     }
 
+    setIsSharing(true);
     try {
-      const fileName = `sumnote_cash_${Date.now()}.png`;
-      const file = new File([imageBlob], fileName, { type: 'image/png' });
+      const fileName = `SumNote_Cash_Summary_${Date.now()}.png`;
 
       if (Capacitor.isNativePlatform()) {
+        // ANDROID NATIVE APK: Write PNG to Cache and share valid file URI
+        try {
+          await Filesystem.writeFile({
+            path: fileName,
+            data: imageBase64,
+            directory: Directory.Cache,
+          });
+
+          const uriResult = await Filesystem.getUri({
+            path: fileName,
+            directory: Directory.Cache,
+          });
+
+          await Share.share({
+            title: 'SumNote Cash Summary',
+            files: [uriResult.uri],
+            dialogTitle: 'Share Cash Summary Image',
+          });
+
+          onShowToast('success', 'Image shared successfully');
+          onClose();
+        } catch (nativeErr: any) {
+          if (nativeErr?.name === 'AbortError') return;
+          console.error('Native image share failed', nativeErr);
+          onShowToast('error', `Failed to share image: ${nativeErr?.message || 'Permission or FileProvider error'}`);
+        }
+      } else {
+        // WEB / LOCALHOST
+        const file = new File([imageBlob], fileName, { type: 'image/png' });
+
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({
             files: [file],
-            title: 'CASH SUMMARY',
-            text: `GRAND TOTAL: ${currencySymbol}${grandTotal.toLocaleString('en-IN')}`,
+            title: 'SumNote Cash Summary',
           });
           onShowToast('success', 'Image shared successfully');
           onClose();
-          return;
+        } else {
+          // Fallback to downloading image without silently downgrading to text
+          handleDownloadImage();
+          onShowToast('info', 'Web Share file attachment not supported on this browser. Image downloaded.');
         }
-
-        await Share.share({
-          title: 'CASH SUMMARY',
-          text: textSummary,
-          dialogTitle: 'Share Calculation',
-        });
-        onShowToast('success', 'Shared summary');
-      } else if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: 'CASH SUMMARY',
-          text: `GRAND TOTAL: ${currencySymbol}${grandTotal.toLocaleString('en-IN')}`,
-        });
-        onShowToast('success', 'Shared successfully');
-        onClose();
-      } else {
-        handleDownloadImage();
-        onShowToast('info', 'Image downloaded. You can now share it.');
       }
     } catch (e: any) {
       if (e?.name !== 'AbortError') {
-        handleDownloadImage();
-        onShowToast('info', 'Downloaded image to device');
+        console.error('Share as Image error', e);
+        onShowToast('error', `Image sharing failed: ${e?.message || 'Unknown error'}`);
       }
+    } finally {
+      setIsSharing(false);
     }
   };
 
@@ -173,8 +190,8 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
     try {
       await navigator.clipboard.writeText(textSummary);
       setCopied(true);
-      onShowToast('success', 'Calculation text copied to clipboard!');
-      setTimeout(() => setCopied(false), 2000);
+      onShowToast('success', 'Summary copied to clipboard!');
+      setTimeout(() => setCopied(false), 2200);
     } catch {
       onShowToast('error', 'Failed to copy to clipboard');
     }
@@ -186,7 +203,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
     try {
       const a = document.createElement('a');
       a.href = imagePreview;
-      a.download = `sumnote_cash_${Date.now()}.png`;
+      a.download = `SumNote_Cash_Summary_${Date.now()}.png`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -205,11 +222,11 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
         aria-labelledby="share-sheet-title"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-lightGray dark:border-navy-light shrink-0">
+        <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-lightGray dark:border-navy-light shrink-0">
           <div className="flex items-center gap-2">
             <Share2 className="w-4 h-4 text-teal" />
             <h2 id="share-sheet-title" className="text-sm font-bold text-navy dark:text-white">
-              Share Cash Summary
+              Share Calculation
             </h2>
           </div>
           <button
@@ -222,48 +239,67 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
         </div>
 
         {/* Content & Live Preview */}
-        <div className="p-4 overflow-y-auto space-y-4">
-          {/* Card Preview */}
-          <div className="bg-warmWhite dark:bg-navy-dark p-3 rounded-lg border border-lightGray dark:border-navy-light">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
-                Receipt Preview
+        <div className="p-3.5 sm:p-4 overflow-y-auto space-y-3.5">
+          {/* Date & Time Status Bar */}
+          <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light text-xs">
+            <div className="flex items-center gap-2 text-gray-600 dark:text-gray-300">
+              <Calendar className="w-3.5 h-3.5 text-teal" />
+              <span className="text-[11px] font-medium">
+                Date & Time: {includeDateTime ? 'Included' : 'Hidden'}
               </span>
-              <span className="text-[11px] font-semibold text-teal">
+            </div>
+            {onOpenDateTimePrompt && (
+              <button
+                onClick={onOpenDateTimePrompt}
+                className="text-[11px] font-bold text-teal hover:underline"
+              >
+                Change
+              </button>
+            )}
+          </div>
+
+          {/* Card Preview */}
+          <div className="bg-warmWhite dark:bg-navy-dark p-2.5 sm:p-3 rounded-lg border border-lightGray dark:border-navy-light">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+                Voucher Preview
+              </span>
+              <span className="text-[11px] font-semibold text-teal font-mono">
                 {totalNotes} notes • {currencySymbol}{grandTotal.toLocaleString('en-IN')}
               </span>
             </div>
 
             {isGenerating ? (
-              <div className="h-44 flex flex-col items-center justify-center gap-2 text-gray-400">
-                <Loader2 className="w-6 h-6 animate-spin text-teal" />
-                <span className="text-xs">Generating high-res receipt card...</span>
+              <div className="h-40 flex flex-col items-center justify-center gap-2 text-gray-400">
+                <Loader2 className="w-5 h-5 animate-spin text-teal" />
+                <span className="text-xs">Generating high-res PNG voucher...</span>
               </div>
             ) : imagePreview ? (
-              <div className="relative rounded overflow-hidden border border-lightGray dark:border-navy-light shadow-sm max-h-52 bg-white">
+              <div className="relative rounded overflow-hidden border border-lightGray dark:border-navy-light shadow-xs max-h-48 bg-white flex items-center justify-center">
                 <img
                   src={imagePreview}
-                  alt="SumNote Calculation Preview"
-                  className="w-full h-auto object-contain"
+                  alt="SumNote Cash Summary Preview"
+                  className="w-full h-auto max-h-48 object-contain"
                 />
               </div>
             ) : null}
           </div>
 
-          {/* Share Action Grid */}
-          <div className="grid grid-cols-2 gap-2.5">
+          {/* 4 Share Action Buttons */}
+          <div className="grid grid-cols-2 gap-2">
             {/* Share as Text */}
             <button
               onClick={handleShareText}
-              className="flex items-center gap-2.5 p-3 rounded-lg border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-left transition-all active:scale-[0.98]"
+              disabled={isSharing}
+              className="flex items-center gap-2.5 p-2.5 sm:p-3 rounded-lg border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-left transition-all active:scale-[0.98] disabled:opacity-50"
             >
-              <div className="w-9 h-9 rounded bg-teal-subtle dark:bg-teal-subtleDark text-teal flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded bg-teal-subtle dark:bg-teal-subtleDark text-teal flex items-center justify-center shrink-0">
                 <FileText className="w-4 h-4" />
               </div>
-              <div>
-                <p className="text-xs font-bold text-navy dark:text-white">Share as Text</p>
-                <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
-                  WhatsApp, SMS, Telegram
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-navy dark:text-white truncate">Share as Text</p>
+                <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
+                  WhatsApp, SMS
                 </p>
               </div>
             </button>
@@ -271,16 +307,20 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
             {/* Share as Image */}
             <button
               onClick={handleShareImage}
-              disabled={isGenerating}
-              className="flex items-center gap-2.5 p-3 rounded-lg border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-left transition-all active:scale-[0.98] disabled:opacity-50"
+              disabled={isGenerating || isSharing || !imagePreview}
+              className="flex items-center gap-2.5 p-2.5 sm:p-3 rounded-lg border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-left transition-all active:scale-[0.98] disabled:opacity-50"
             >
-              <div className="w-9 h-9 rounded bg-mint dark:bg-mint-dark text-teal dark:text-emerald-300 flex items-center justify-center shrink-0">
-                <ImageIcon className="w-4 h-4" />
+              <div className="w-8 h-8 rounded bg-mint dark:bg-mint-dark text-teal dark:text-emerald-300 flex items-center justify-center shrink-0">
+                {isSharing ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <ImageIcon className="w-4 h-4" />
+                )}
               </div>
-              <div>
-                <p className="text-xs font-bold text-navy dark:text-white">Share as Image</p>
-                <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
-                  HD Receipt Card
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-navy dark:text-white truncate">Share as Image</p>
+                <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
+                  PNG Attachment
                 </p>
               </div>
             </button>
@@ -288,16 +328,16 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
             {/* Copy Text */}
             <button
               onClick={handleCopyText}
-              className="flex items-center gap-2.5 p-3 rounded-lg border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-left transition-all active:scale-[0.98]"
+              className="flex items-center gap-2.5 p-2.5 sm:p-3 rounded-lg border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-left transition-all active:scale-[0.98]"
             >
-              <div className="w-9 h-9 rounded bg-lightGray-bg dark:bg-navy-card text-gray-600 dark:text-gray-300 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded bg-lightGray-bg dark:bg-navy-card text-gray-600 dark:text-gray-300 flex items-center justify-center shrink-0">
                 {copied ? <Check className="w-4 h-4 text-totalGreen" /> : <Copy className="w-4 h-4" />}
               </div>
-              <div>
-                <p className="text-xs font-bold text-navy dark:text-white">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-navy dark:text-white truncate">
                   {copied ? 'Copied!' : 'Copy Text'}
                 </p>
-                <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
+                <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
                   To Clipboard
                 </p>
               </div>
@@ -307,14 +347,14 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
             <button
               onClick={handleDownloadImage}
               disabled={isGenerating || !imagePreview}
-              className="flex items-center gap-2.5 p-3 rounded-lg border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-left transition-all active:scale-[0.98] disabled:opacity-50"
+              className="flex items-center gap-2.5 p-2.5 sm:p-3 rounded-lg border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-left transition-all active:scale-[0.98] disabled:opacity-50"
             >
-              <div className="w-9 h-9 rounded bg-lightGray-bg dark:bg-navy-card text-gray-600 dark:text-gray-300 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded bg-lightGray-bg dark:bg-navy-card text-gray-600 dark:text-gray-300 flex items-center justify-center shrink-0">
                 <Download className="w-4 h-4" />
               </div>
-              <div>
-                <p className="text-xs font-bold text-navy dark:text-white">Download Image</p>
-                <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-navy dark:text-white truncate">Download Image</p>
+                <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
                   Save to Gallery
                 </p>
               </div>
@@ -323,10 +363,10 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-3 border-t border-lightGray dark:border-navy-light bg-warmWhite dark:bg-navy-dark">
+        <div className="p-3 border-t border-lightGray dark:border-navy-light bg-warmWhite dark:bg-navy-dark shrink-0">
           <button
             onClick={onClose}
-            className="w-full py-2.5 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-navy dark:hover:text-white text-center"
+            className="w-full py-2 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-navy dark:hover:text-white text-center"
           >
             Cancel
           </button>

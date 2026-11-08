@@ -13,7 +13,7 @@ export function formatCurrency(amount: number, symbol: string = '₹'): string {
   if (symbol === '₹') {
     // Indian numbering format: 12,34,567
     const parts = absVal.toString().split('.');
-    let intPart = parts[0];
+    const intPart = parts[0];
     const decPart = parts.length > 1 ? '.' + parts[1] : '';
     
     if (intPart.length > 3) {
@@ -33,22 +33,6 @@ export function formatCurrency(amount: number, symbol: string = '₹'): string {
 export function formatNumberOnly(num: number): string {
   if (isNaN(num)) return '0';
   return num.toLocaleString('en-IN');
-}
-
-/**
- * Format date & time as: "08 Nov 2026 at 12:03 pm"
- */
-export function formatSummaryDateTime(date: Date = new Date()): string {
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = date.toLocaleString('en-US', { month: 'short' });
-  const year = date.getFullYear();
-  let hours = date.getHours();
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  const ampm = hours >= 12 ? 'pm' : 'am';
-  hours = hours % 12;
-  hours = hours ? hours : 12; // 0 becomes 12
-  const formattedHours = String(hours).padStart(2, '0');
-  return `${day} ${month} ${year} at ${formattedHours}:${minutes} ${ampm}`;
 }
 
 /**
@@ -110,23 +94,44 @@ export function numberToWords(amount: number): string {
 }
 
 /**
- * Format Cash Summary Text according to the exact updated specification:
+ * Format date like "08 Nov 2026 at 12:03 pm" as required by Section 15
+ */
+export function formatSummaryDateTime(date: Date = new Date()): string {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = date.toLocaleDateString('en-US', { month: 'short' });
+  const year = date.getFullYear();
+  let hours = date.getHours();
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const ampm = hours >= 12 ? 'pm' : 'am';
+  hours = hours % 12;
+  hours = hours ? hours : 12;
+  const strHours = String(hours).padStart(2, '0');
+  return `${day} ${month} ${year} at ${strHours}:${minutes} ${ampm}`;
+}
+
+export function formatDateLabel(date: Date = new Date()): string {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = date.toLocaleDateString('en-US', { month: 'short' });
+  const year = date.getFullYear();
+  return `${day} ${month} ${year}`;
+}
+
+/**
+ * Format Cash Summary Text exactly as specified in Section 15:
  * 
- * *CASH SUMMARY*
+ * CASH SUMMARY
  * 
  * Date: 08 Nov 2026 at 12:03 pm
  * 
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  * 
  * ₹10 × 2 = ₹20
- * ₹100 × 5 = ₹500
- * ₹500 × 2 = ₹1,000
  * 
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  * 
- * Total Notes: 9
+ * Total Notes: 2
  * 
- * GRAND TOTAL: ₹1,520
+ * GRAND TOTAL: ₹20
  * 
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  */
@@ -134,42 +139,46 @@ export function generateTextSummary(
   items: { denomination: number; quantity: number; amount: number }[],
   totalNotes: number,
   grandTotal: number,
-  currencySymbol: string = '₹',
-  includeDateTime: boolean = true,
+  currencySymbol: string,
+  includeDateTime: boolean = false,
   date: Date = new Date()
 ): string {
-  const line = '━━━━━━━━━━━━━━━━━━━━━━━━━━━━';
-  const filtered = items.filter(i => i.quantity > 0);
+  // Safe separator length (28 characters) that will not wrap on narrow 320px screens
+  const separator = '━━━━━━━━━━━━━━━━━━━━━━━━━━━━';
 
-  let rowsText = '';
-  if (filtered.length === 0) {
-    rowsText = 'No cash entered.';
-  } else {
-    rowsText = filtered
-      .map(
-        i =>
-          `${currencySymbol}${formatNumberOnly(i.denomination)} × ${formatNumberOnly(i.quantity)} = ${currencySymbol}${formatNumberOnly(i.amount)}`
-      )
-      .join('\n');
+  // Only denominations with quantities > 0 by rule 6
+  const filtered = items.filter((i) => i.quantity > 0);
+
+  const lines: string[] = ['CASH SUMMARY', ''];
+
+  if (includeDateTime) {
+    lines.push(`Date: ${formatSummaryDateTime(date)}`);
+    lines.push('');
   }
 
-  const dateBlock = includeDateTime
-    ? `\n\nDate: ${formatSummaryDateTime(date)}`
-    : '';
+  lines.push(separator);
+  lines.push('');
 
-  return `*CASH SUMMARY*${dateBlock}
+  if (filtered.length === 0) {
+    lines.push('No cash entered.');
+  } else {
+    filtered.forEach((i) => {
+      lines.push(
+        `${currencySymbol}${formatNumberOnly(i.denomination)} × ${formatNumberOnly(i.quantity)} = ${currencySymbol}${formatNumberOnly(i.amount)}`
+      );
+    });
+  }
 
-${line}
+  lines.push('');
+  lines.push(separator);
+  lines.push('');
+  lines.push(`Total Notes: ${formatNumberOnly(totalNotes)}`);
+  lines.push('');
+  lines.push(`GRAND TOTAL: ${currencySymbol}${formatNumberOnly(grandTotal)}`);
+  lines.push('');
+  lines.push(separator);
 
-${rowsText}
-
-${line}
-
-Total Notes: ${formatNumberOnly(totalNotes)}
-
-GRAND TOTAL: ${currencySymbol}${formatNumberOnly(grandTotal)}
-
-${line}`;
+  return lines.join('\n');
 }
 
 export function formatDate(timestamp: number): string {

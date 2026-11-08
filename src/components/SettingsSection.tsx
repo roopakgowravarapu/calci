@@ -1,5 +1,5 @@
 import React from 'react';
-import { Moon, Sun, DollarSign, Check, RotateCcw, Trash2, Info, ShieldCheck, Smartphone } from 'lucide-react';
+import { Moon, Sun, DollarSign, RotateCcw, Trash2, Calendar, ShieldCheck, Smartphone } from 'lucide-react';
 import { AppSettings } from '../types';
 
 interface SettingsSectionProps {
@@ -27,10 +27,10 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   ];
 
   return (
-    <div className="max-w-md mx-auto w-full px-4 pt-3 pb-24 space-y-4 min-h-[calc(100vh-3.5rem-3.5rem)]">
+    <div className="max-w-md mx-auto w-full px-3 sm:px-4 pt-3 pb-24 space-y-3.5 min-h-[calc(100vh-3.5rem-3.5rem)]">
       {/* Appearance Section */}
-      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light overflow-hidden shadow-xs">
-        <div className="px-4 py-3 border-b border-lightGray dark:border-navy-light">
+      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light overflow-hidden shadow-2xs">
+        <div className="px-4 py-2.5 border-b border-lightGray dark:border-navy-light">
           <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
             Appearance & Theme
           </h3>
@@ -65,27 +65,27 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
       </div>
 
       {/* Currency & Financial Preferences */}
-      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light overflow-hidden shadow-xs">
-        <div className="px-4 py-3 border-b border-lightGray dark:border-navy-light">
+      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light overflow-hidden shadow-2xs">
+        <div className="px-4 py-2.5 border-b border-lightGray dark:border-navy-light">
           <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
             Currency & Display
           </h3>
         </div>
 
-        <div className="p-4 space-y-4">
+        <div className="p-4 space-y-3.5">
           {/* Currency Selector */}
           <div>
             <label className="block text-xs font-semibold text-navy dark:text-white mb-2">
               Currency Symbol
             </label>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
               {currencies.map((curr) => {
                 const isSelected = settings.currencySymbol === curr.symbol;
                 return (
                   <button
                     key={curr.symbol}
                     onClick={() => onUpdateSettings({ currencySymbol: curr.symbol })}
-                    className={`py-2 px-1 text-center rounded border text-xs font-semibold transition-all ${
+                    className={`py-1.5 px-1 text-center rounded border text-xs font-semibold transition-all ${
                       isSelected
                         ? 'border-teal bg-teal-subtle dark:bg-teal-subtleDark text-teal dark:text-teal-light'
                         : 'border-lightGray dark:border-navy-light bg-warmWhite dark:bg-navy-dark text-darkText dark:text-gray-300 hover:border-gray-400'
@@ -96,29 +96,6 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
                 );
               })}
             </div>
-          </div>
-
-          {/* Date & Time in Share Toggle */}
-          <div className="flex items-center justify-between pt-2 border-t border-lightGray dark:border-navy-light">
-            <div>
-              <p className="text-xs font-bold text-navy dark:text-white">Include Date & Time in Summary</p>
-              <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                Display timestamp on shared text & image (e.g. 08 Nov 2026 at 12:03 pm)
-              </p>
-            </div>
-            <button
-              onClick={() => onUpdateSettings({ includeDateTimeInShare: !(settings.includeDateTimeInShare ?? true) })}
-              className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
-                (settings.includeDateTimeInShare ?? true) ? 'bg-teal' : 'bg-gray-300'
-              }`}
-              aria-label="Toggle Date and Time in Summary"
-            >
-              <div
-                className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                  (settings.includeDateTimeInShare ?? true) ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
           </div>
 
           {/* Amount in words toggle */}
@@ -144,24 +121,30 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
             </button>
           </div>
 
-          {/* Share zero quantity items toggle */}
+          {/* Date & Time in Share Summary toggle (Section 15) */}
           <div className="flex items-center justify-between pt-2 border-t border-lightGray dark:border-navy-light">
             <div>
-              <p className="text-xs font-bold text-navy dark:text-white">Include Zero Rows in Share</p>
+              <p className="text-xs font-bold text-navy dark:text-white flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-teal" /> Date & Time in Summary
+              </p>
               <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                Include denominations with 0 quantity in exported summary
+                Include timestamp (e.g. 08 Nov 2026 at 12:03 pm) in shared receipt
               </p>
             </div>
             <button
-              onClick={() => onUpdateSettings({ includeZeroInShare: !settings.includeZeroInShare })}
+              onClick={() =>
+                onUpdateSettings({
+                  includeDateTimeInShare: !settings.includeDateTimeInShare,
+                })
+              }
               className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
-                settings.includeZeroInShare ? 'bg-teal' : 'bg-gray-300'
+                settings.includeDateTimeInShare ? 'bg-teal' : 'bg-gray-300'
               }`}
-              aria-label="Toggle Zero Rows in Share"
+              aria-label="Toggle Date and Time in Summary"
             >
               <div
                 className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                  settings.includeZeroInShare ? 'translate-x-5' : 'translate-x-0'
+                  settings.includeDateTimeInShare ? 'translate-x-5' : 'translate-x-0'
                 }`}
               />
             </button>
@@ -170,14 +153,14 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
       </div>
 
       {/* Data Management */}
-      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light overflow-hidden shadow-xs">
-        <div className="px-4 py-3 border-b border-lightGray dark:border-navy-light">
+      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light overflow-hidden shadow-2xs">
+        <div className="px-4 py-2.5 border-b border-lightGray dark:border-navy-light">
           <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
             Data & Presets
           </h3>
         </div>
 
-        <div className="p-4 space-y-3">
+        <div className="p-4 space-y-2.5">
           <button
             onClick={() => {
               if (window.confirm('Restore standard Indian cash denominations (₹2000 to ₹1)?')) {
@@ -219,18 +202,18 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
       </div>
 
       {/* About SumNote */}
-      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light p-4 shadow-xs">
+      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light p-4 shadow-2xs">
         <div className="flex items-center gap-2.5 mb-2">
           <div className="w-7 h-7 rounded bg-navy dark:bg-teal flex items-center justify-center text-white font-bold text-xs">
             ₹
           </div>
           <div>
-            <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.0.0</h4>
+            <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.0.1</h4>
             <p className="text-[10px] text-teal font-medium">Premium Mobile Cash Utility</p>
           </div>
         </div>
         <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-relaxed">
-          100% offline, privacy-first cash denomination calculator and finance assistant. All data is kept strictly on your device.
+          100% offline, privacy-first cash denomination calculator and finance assistant. All data is stored strictly on your device.
         </p>
 
         <div className="mt-3 pt-3 border-t border-lightGray dark:border-navy-light flex items-center justify-between text-[10px] text-gray-400">
@@ -238,11 +221,10 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
             <ShieldCheck className="w-3.5 h-3.5 text-totalGreen" /> No External Telemetry
           </span>
           <span className="flex items-center gap-1">
-            <Smartphone className="w-3.5 h-3.5 text-teal" /> Android Ready APK
+            <Smartphone className="w-3.5 h-3.5 text-teal" /> Native Android APK
           </span>
         </div>
       </div>
     </div>
   );
 };
-

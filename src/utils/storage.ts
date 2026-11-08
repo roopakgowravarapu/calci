@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   currencySymbol: '₹',
   includeZeroInShare: false,
   showNumberWords: true,
+  includeDateTimeInShare: null, // prompt on first share
 };
 
 const STORAGE_KEYS = {
@@ -121,4 +122,3 @@ export const storage = {
     }
   },
 };
-

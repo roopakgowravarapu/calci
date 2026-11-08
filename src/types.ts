@@ -28,6 +28,8 @@ export interface NoteItem {
     totalNotes: number;
     grandTotal: number;
     entries: { denom: number; qty: number; amount: number }[];
+    timestamp?: number;
+    currencySymbol?: string;
   };
 }
 
@@ -36,8 +38,7 @@ export interface AppSettings {
   currencySymbol: string;
   includeZeroInShare: boolean;
   showNumberWords: boolean;
-  includeDateTimeInShare?: boolean;
+  includeDateTimeInShare: boolean | null; // null if not yet asked
 }
 
 export type ActiveTab = 'cash' | 'calc' | 'notes' | 'settings';
-
