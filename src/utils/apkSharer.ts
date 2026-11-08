@@ -3,9 +3,9 @@ import { Share } from '@capacitor/share';
 
 interface ApkSharePluginInterface {
   shareApk(): Promise<void>;
+  shareApkWhatsApp(): Promise<void>;
 }
 
-// Register native Android plugin
 const NativeApkShare = registerPlugin<ApkSharePluginInterface>('ApkShare');
 
 export const GITHUB_RELEASES_URL =
@@ -18,30 +18,45 @@ export interface ShareApkResult {
 }
 
 /**
- * Attempts to share the actual installed APK natively via FileProvider.
- * If running on web, or if native sharing fails, returns result so the UI
- * can seamlessly present the download link fallback.
+ * Share APK directly via WhatsApp
  */
-export async function shareInstalledApk(): Promise<ShareApkResult> {
+export async function shareApkViaWhatsApp(): Promise<ShareApkResult> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await NativeApkShare.shareApkWhatsApp();
+      return { success: true };
+    } catch (err: any) {
+      console.error('WhatsApp APK share failed:', err);
+      return {
+        success: false,
+        isWeb: false,
+        error: err?.message || 'Could not launch WhatsApp.',
+      };
+    }
+  }
+
+  return { success: false, isWeb: true };
+}
+
+/**
+ * Share APK via system chooser (Telegram, Bluetooth, Quick Share, Gmail, etc.)
+ */
+export async function shareApkViaOtherApps(): Promise<ShareApkResult> {
   if (Capacitor.isNativePlatform()) {
     try {
       await NativeApkShare.shareApk();
       return { success: true };
     } catch (err: any) {
-      console.error('Native APK share failed:', err);
+      console.error('System APK share failed:', err);
       return {
         success: false,
         isWeb: false,
-        error: err?.message || 'Could not extract installed APK on this device.',
+        error: err?.message || 'Could not share APK on this device.',
       };
     }
   }
 
-  // Web fallback
-  return {
-    success: false,
-    isWeb: true,
-  };
+  return { success: false, isWeb: true };
 }
 
 /**
@@ -67,7 +82,7 @@ export async function shareGitHubReleaseLink(): Promise<boolean> {
       return true;
     } else {
       await navigator.clipboard.writeText(GITHUB_RELEASES_URL);
-      return false; // Copied to clipboard
+      return false;
     }
   } catch (e: any) {
     if (e?.name !== 'AbortError') {

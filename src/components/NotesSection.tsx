@@ -11,6 +11,7 @@ interface NotesSectionProps {
   notes: NoteItem[];
   onSaveNote: (note: Partial<NoteItem> & { id?: string }) => void;
   onDeleteNote: (id: string) => void;
+  onLoadCalculation?: (note: NoteItem) => void;
   currencySymbol: string;
   includeDateTime: boolean;
   onShowToast: (type: 'success' | 'error' | 'info', message: string) => void;
@@ -20,6 +21,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
   notes,
   onSaveNote,
   onDeleteNote,
+  onLoadCalculation,
   currencySymbol,
   includeDateTime,
   onShowToast,
@@ -113,8 +115,9 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
       items,
       note.cashSnapshot.totalNotes,
       note.cashSnapshot.grandTotal,
-      currencySymbol,
       includeDateTime,
+      Boolean(note.content),
+      note.content,
       new Date(note.createdAt)
     );
 
@@ -154,8 +157,9 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
         items,
         totalNotes: note.cashSnapshot.totalNotes,
         grandTotal: note.cashSnapshot.grandTotal,
-        currencySymbol,
         includeDateTime,
+        includeNote: Boolean(note.content),
+        noteText: note.content,
         date: new Date(note.createdAt),
       });
 
@@ -366,6 +370,20 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                         {formatCurrency(activeNote.cashSnapshot.grandTotal, currencySymbol)}
                       </span>
                     </div>
+
+                    {onLoadCalculation && (
+                      <button
+                        onClick={() => {
+                          onLoadCalculation(activeNote);
+                          setActiveNote(null);
+                          onShowToast('success', 'Loaded calculation into calculator');
+                        }}
+                        className="w-full mt-2.5 py-1.5 px-3 rounded border border-teal text-teal hover:bg-teal hover:text-white dark:border-teal-light dark:text-teal-light text-xs font-semibold flex items-center justify-center gap-1.5 transition-all"
+                      >
+                        <Banknote className="w-3.5 h-3.5" />
+                        <span>Load into Calculator</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

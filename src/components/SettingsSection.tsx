@@ -1,5 +1,5 @@
 import React from 'react';
-import { Moon, Sun, DollarSign, RotateCcw, Trash2, Calendar, ShieldCheck, Smartphone, Share2, Download } from 'lucide-react';
+import { Moon, Sun, RotateCcw, Trash2, Calendar, ShieldCheck, Smartphone, Share2, FileCheck2, MessageCircle } from 'lucide-react';
 import { AppSettings } from '../types';
 
 interface SettingsSectionProps {
@@ -17,29 +17,18 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   onClearAllData,
   onOpenShareApp,
 }) => {
-  const currencies = [
-    { symbol: '₹', label: 'INR (₹)' },
-    { symbol: '$', label: 'USD ($)' },
-    { symbol: '€', label: 'EUR (€)' },
-    { symbol: '£', label: 'GBP (£)' },
-    { symbol: '¥', label: 'JPY / CNY (¥)' },
-    { symbol: '₨', label: 'PKR / NPR (₨)' },
-    { symbol: 'د.إ', label: 'AED (د.إ)' },
-    { symbol: '৳', label: 'BDT (৳)' },
-  ];
-
   return (
     <div className="max-w-md mx-auto w-full px-3 sm:px-4 pt-3 pb-24 space-y-3.5 min-h-[calc(100vh-3.5rem-3.5rem)]">
-      {/* Share SumNote App Card (Section 17) */}
-      <div className="bg-gradient-to-r from-navy to-navy-light rounded-lg p-4 text-white shadow-md border border-navy-light">
+      {/* Share SumNote App Card */}
+      <div className="bg-gradient-to-r from-navy to-navy-light rounded-lg p-3.5 sm:p-4 text-white shadow-md border border-navy-light">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded bg-teal flex items-center justify-center text-white font-bold text-base shadow-xs">
+            <div className="w-8 h-8 rounded bg-teal flex items-center justify-center text-white font-bold text-sm shadow-xs">
               <Share2 className="w-4 h-4" />
             </div>
             <div>
               <h3 className="text-sm font-bold leading-tight">Share SumNote App</h3>
-              <p className="text-[10px] text-teal-light">Send actual APK to Friends & Family</p>
+              <p className="text-[10px] text-teal-light">Send actual APK to Friends</p>
             </div>
           </div>
         </div>
@@ -50,10 +39,10 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
 
         <button
           onClick={onOpenShareApp}
-          className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded bg-teal hover:bg-teal-dark active:scale-[0.98] text-white text-xs font-bold transition-all shadow-xs"
+          className="w-full flex items-center justify-center gap-2 py-2 px-3.5 rounded bg-teal hover:bg-teal-dark active:scale-[0.98] text-white text-xs font-bold transition-all shadow-xs"
         >
           <Smartphone className="w-4 h-4" />
-          <span>Share SumNote APK File</span>
+          <span>Share SumNote APK</span>
         </button>
       </div>
 
@@ -93,7 +82,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
         </div>
       </div>
 
-      {/* Currency & Financial Preferences */}
+      {/* Currency & Display Preferences (Rupees Only) */}
       <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light overflow-hidden shadow-2xs">
         <div className="px-4 py-2.5 border-b border-lightGray dark:border-navy-light">
           <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -102,37 +91,25 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
         </div>
 
         <div className="p-4 space-y-3.5">
-          {/* Currency Selector */}
-          <div>
-            <label className="block text-xs font-semibold text-navy dark:text-white mb-2">
-              Currency Symbol
-            </label>
-            <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-              {currencies.map((curr) => {
-                const isSelected = settings.currencySymbol === curr.symbol;
-                return (
-                  <button
-                    key={curr.symbol}
-                    onClick={() => onUpdateSettings({ currencySymbol: curr.symbol })}
-                    className={`py-1.5 px-1 text-center rounded border text-xs font-semibold transition-all ${
-                      isSelected
-                        ? 'border-teal bg-teal-subtle dark:bg-teal-subtleDark text-teal dark:text-teal-light'
-                        : 'border-lightGray dark:border-navy-light bg-warmWhite dark:bg-navy-dark text-darkText dark:text-gray-300 hover:border-gray-400'
-                    }`}
-                  >
-                    {curr.symbol} {curr.label.split(' ')[0]}
-                  </button>
-                );
-              })}
+          {/* Currency Display (Fixed strictly to INR ₹) */}
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-bold text-navy dark:text-white">Currency</p>
+              <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                Indian Rupees (₹) with Lakhs & Crores grouping
+              </p>
             </div>
+            <span className="font-mono font-bold text-sm bg-mint dark:bg-navy-card text-teal px-2.5 py-1 rounded border border-teal/20">
+              ₹ INR
+            </span>
           </div>
 
           {/* Amount in words toggle */}
-          <div className="flex items-center justify-between pt-2 border-t border-lightGray dark:border-navy-light">
+          <div className="flex items-center justify-between pt-2.5 border-t border-lightGray dark:border-navy-light">
             <div>
               <p className="text-xs font-bold text-navy dark:text-white">Amount in Words</p>
               <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                Display Indian / International number words
+                Display Indian number words (e.g. Six Thousand Rupees Only)
               </p>
             </div>
             <button
@@ -149,15 +126,26 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
               />
             </button>
           </div>
+        </div>
+      </div>
 
-          {/* Date & Time in Share Summary toggle */}
-          <div className="flex items-center justify-between pt-2 border-t border-lightGray dark:border-navy-light">
+      {/* Sharing Preferences (Independent Date/Time & Note controls) */}
+      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light overflow-hidden shadow-2xs">
+        <div className="px-4 py-2.5 border-b border-lightGray dark:border-navy-light">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            Sharing Preferences
+          </h3>
+        </div>
+
+        <div className="p-4 space-y-3">
+          {/* Include Date & Time */}
+          <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-bold text-navy dark:text-white flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-teal" /> Date & Time in Summary
+                <Calendar className="w-3.5 h-3.5 text-teal" /> Include Date & Time by Default
               </p>
               <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                Include timestamp (e.g. 08 Nov 2026 at 12:03 pm) in shared receipt
+                Include timestamp (e.g. 08 Nov 2026 at 12:03 pm) in summary
               </p>
             </div>
             <button
@@ -174,6 +162,35 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
               <div
                 className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
                   settings.includeDateTimeInShare ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Include Note */}
+          <div className="flex items-center justify-between pt-2.5 border-t border-lightGray dark:border-navy-light">
+            <div>
+              <p className="text-xs font-bold text-navy dark:text-white flex items-center gap-1.5">
+                <FileCheck2 className="w-3.5 h-3.5 text-teal" /> Include Saved Note by Default
+              </p>
+              <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                Include remark/note text in the shared calculation
+              </p>
+            </div>
+            <button
+              onClick={() =>
+                onUpdateSettings({
+                  includeNoteInShare: !settings.includeNoteInShare,
+                })
+              }
+              className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
+                settings.includeNoteInShare ? 'bg-teal' : 'bg-gray-300'
+              }`}
+              aria-label="Toggle Note in Summary"
+            >
+              <div
+                className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
+                  settings.includeNoteInShare ? 'translate-x-5' : 'translate-x-0'
                 }`}
               />
             </button>
@@ -238,8 +255,8 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
               ₹
             </div>
             <div>
-              <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.0.1</h4>
-              <p className="text-[10px] text-teal font-medium">Premium Mobile Cash Utility</p>
+              <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.0.2</h4>
+              <p className="text-[10px] text-teal font-medium">Premium Cash Utility (INR Only)</p>
             </div>
           </div>
 
@@ -253,7 +270,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
         </div>
 
         <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-relaxed">
-          100% offline, privacy-first cash denomination calculator and finance assistant. All data is stored strictly on your device.
+          100% offline, privacy-first cash denomination calculator. Optimized strictly for Indian Rupees (₹) with native Android APK sharing.
         </p>
 
         <div className="mt-3 pt-3 border-t border-lightGray dark:border-navy-light flex items-center justify-between text-[10px] text-gray-400">

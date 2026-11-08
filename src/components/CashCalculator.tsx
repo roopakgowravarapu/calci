@@ -221,7 +221,7 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
             {/* Number in words */}
             {showNumberWords && grandTotal > 0 && (
               <div className="mt-1.5 pt-1.5 border-t border-white/10 text-[10px] sm:text-[11px] text-gray-300 italic truncate font-sans">
-                {numberToWords(grandTotal)}
+                {numberToWords(grandTotal, currencySymbol)}
               </div>
             )}
           </div>

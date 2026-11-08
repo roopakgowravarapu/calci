@@ -29,16 +29,16 @@ export interface NoteItem {
     grandTotal: number;
     entries: { denom: number; qty: number; amount: number }[];
     timestamp?: number;
-    currencySymbol?: string;
   };
 }
 
 export interface AppSettings {
   theme: 'light' | 'dark';
-  currencySymbol: string;
-  includeZeroInShare: boolean;
+  currencySymbol: '₹';
   showNumberWords: boolean;
-  includeDateTimeInShare: boolean | null; // null if not yet asked
+  includeDateTimeInShare: boolean;
+  includeNoteInShare: boolean;
+  useAutomaticNoteName: boolean;
 }
 
 export type ActiveTab = 'cash' | 'calc' | 'notes' | 'settings';

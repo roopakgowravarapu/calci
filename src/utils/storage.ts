@@ -16,9 +16,10 @@ export const DEFAULT_DENOMINATIONS: DenominationItem[] = [
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   currencySymbol: '₹',
-  includeZeroInShare: false,
   showNumberWords: true,
-  includeDateTimeInShare: null, // prompt on first share
+  includeDateTimeInShare: false,
+  includeNoteInShare: false,
+  useAutomaticNoteName: true,
 };
 
 const STORAGE_KEYS = {
@@ -96,7 +97,12 @@ export const storage = {
     try {
       const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       if (data) {
-        return { ...DEFAULT_SETTINGS, ...JSON.parse(data) };
+        const parsed = JSON.parse(data);
+        return {
+          ...DEFAULT_SETTINGS,
+          ...parsed,
+          currencySymbol: '₹', // strictly INR only
+        };
       }
     } catch (e) {
       console.error('Failed to load settings from storage', e);
@@ -117,6 +123,7 @@ export const storage = {
       localStorage.removeItem(STORAGE_KEYS.DENOMINATIONS);
       localStorage.removeItem(STORAGE_KEYS.QUANTITIES);
       localStorage.removeItem(STORAGE_KEYS.NOTES);
+      localStorage.removeItem(STORAGE_KEYS.SETTINGS);
     } catch (e) {
       console.error('Failed to clear storage data', e);
     }

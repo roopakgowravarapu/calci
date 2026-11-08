@@ -1,33 +1,28 @@
 /**
- * Format numbers with comma grouping (Indian or International based on currency)
+ * Format numbers with Indian comma grouping: 1,00,000
  */
-export function formatCurrency(amount: number, symbol: string = '₹'): string {
+export function formatCurrency(amount: number, _currencySymbol?: string): string {
   if (isNaN(amount) || amount === null || amount === undefined) {
-    return `${symbol}0`;
-  }
-  
-  const isNegative = amount < 0;
-  const absVal = Math.abs(amount);
-  
-  let formatted = '';
-  if (symbol === '₹') {
-    // Indian numbering format: 12,34,567
-    const parts = absVal.toString().split('.');
-    const intPart = parts[0];
-    const decPart = parts.length > 1 ? '.' + parts[1] : '';
-    
-    if (intPart.length > 3) {
-      const lastThree = intPart.substring(intPart.length - 3);
-      const remaining = intPart.substring(0, intPart.length - 3);
-      formatted = remaining.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + lastThree + decPart;
-    } else {
-      formatted = intPart + decPart;
-    }
-  } else {
-    formatted = absVal.toLocaleString('en-US');
+    return '₹0';
   }
 
-  return `${isNegative ? '-' : ''}${symbol}${formatted}`;
+  const isNegative = amount < 0;
+  const absVal = Math.abs(amount);
+
+  const parts = absVal.toString().split('.');
+  const intPart = parts[0];
+  const decPart = parts.length > 1 ? '.' + parts[1] : '';
+
+  let formatted = '';
+  if (intPart.length > 3) {
+    const lastThree = intPart.substring(intPart.length - 3);
+    const remaining = intPart.substring(0, intPart.length - 3);
+    formatted = remaining.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + lastThree + decPart;
+  } else {
+    formatted = intPart + decPart;
+  }
+
+  return `${isNegative ? '-' : ''}₹${formatted}`;
 }
 
 export function formatNumberOnly(num: number): string {
@@ -36,14 +31,16 @@ export function formatNumberOnly(num: number): string {
 }
 
 /**
- * Convert number to words (English / Indian numbering system: Lakhs, Crores)
+ * Convert number to Indian words: Lakhs, Crores, Rupees Only
  */
-export function numberToWords(amount: number): string {
+export function numberToWords(amount: number, _currencySymbol?: string): string {
   if (amount === 0) return 'Zero Rupees Only';
   if (isNaN(amount) || amount < 0) return '';
 
-  const units = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
-    'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const units = [
+    '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+    'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'
+  ];
   const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
 
   function convertTwoDigits(n: number): string {
@@ -90,11 +87,11 @@ export function numberToWords(amount: number): string {
   }
 
   words = words.trim();
-  return words ? words + ' Rupees Only' : '';
+  return words ? `${words} Rupees Only` : '';
 }
 
 /**
- * Format date like "08 Nov 2026 at 12:03 pm" as required by Section 15
+ * Format date like "08 Nov 2026 at 12:03 pm"
  */
 export function formatSummaryDateTime(date: Date = new Date()): string {
   const day = String(date.getDate()).padStart(2, '0');
@@ -117,36 +114,29 @@ export function formatDateLabel(date: Date = new Date()): string {
 }
 
 /**
- * Format Cash Summary Text exactly as specified in Section 15:
+ * Generates exact CASH SUMMARY text format with independent Date/Time & Note controls:
  * 
  * CASH SUMMARY
- * 
- * Date: 08 Nov 2026 at 12:03 pm
- * 
+ * [Date: 08 Nov 2026 at 12:03 pm]
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- * 
- * ₹10 × 2 = ₹20
- * 
+ * ₹2,000 × 3 = ₹6,000
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- * 
- * Total Notes: 2
- * 
- * GRAND TOTAL: ₹20
- * 
+ * [Note: November collection]
+ * [━━━━━━━━━━━━━━━━━━━━━━━━━━━━]
+ * Total Notes: 3
+ * GRAND TOTAL: ₹6,000
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  */
 export function generateTextSummary(
   items: { denomination: number; quantity: number; amount: number }[],
   totalNotes: number,
   grandTotal: number,
-  currencySymbol: string,
   includeDateTime: boolean = false,
+  includeNote: boolean = false,
+  noteText?: string | null,
   date: Date = new Date()
 ): string {
-  // Safe separator length (28 characters) that will not wrap on narrow 320px screens
   const separator = '━━━━━━━━━━━━━━━━━━━━━━━━━━━━';
-
-  // Only denominations with quantities > 0 by rule 6
   const filtered = items.filter((i) => i.quantity > 0);
 
   const lines: string[] = ['CASH SUMMARY', ''];
@@ -163,18 +153,24 @@ export function generateTextSummary(
     lines.push('No cash entered.');
   } else {
     filtered.forEach((i) => {
-      lines.push(
-        `${currencySymbol}${formatNumberOnly(i.denomination)} × ${formatNumberOnly(i.quantity)} = ${currencySymbol}${formatNumberOnly(i.amount)}`
-      );
+      lines.push(`₹${formatNumberOnly(i.denomination)} × ${formatNumberOnly(i.quantity)} = ₹${formatNumberOnly(i.amount)}`);
     });
   }
 
   lines.push('');
   lines.push(separator);
+
+  if (includeNote && noteText && noteText.trim().length > 0) {
+    lines.push('');
+    lines.push(`Note: ${noteText.trim()}`);
+    lines.push('');
+    lines.push(separator);
+  }
+
   lines.push('');
   lines.push(`Total Notes: ${formatNumberOnly(totalNotes)}`);
   lines.push('');
-  lines.push(`GRAND TOTAL: ${currencySymbol}${formatNumberOnly(grandTotal)}`);
+  lines.push(`GRAND TOTAL: ₹${formatNumberOnly(grandTotal)}`);
   lines.push('');
   lines.push(separator);
 

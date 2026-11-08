@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Share2, FileText, Image as ImageIcon, Copy, Download, X, Check, Loader2, Calendar } from 'lucide-react';
+import { Share2, FileText, Image as ImageIcon, Copy, Download, X, Check, Loader2, Calendar, FileCheck2 } from 'lucide-react';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Capacitor } from '@capacitor/core';
 import { generateReceiptImage } from '../utils/imageGenerator';
 import { generateTextSummary } from '../utils/formatters';
+import { NoteItem } from '../types';
 
 interface ShareSheetProps {
   isOpen: boolean;
@@ -12,10 +13,12 @@ interface ShareSheetProps {
   items: { denomination: number; quantity: number; amount: number }[];
   totalNotes: number;
   grandTotal: number;
-  currencySymbol: string;
+  savedNotes: NoteItem[];
   includeDateTime: boolean;
+  includeNote: boolean;
+  onToggleDateTime: (include: boolean) => void;
+  onToggleNote: (include: boolean) => void;
   onShowToast: (type: 'success' | 'error' | 'info', message: string) => void;
-  onOpenDateTimePrompt?: () => void;
 }
 
 export const ShareSheet: React.FC<ShareSheetProps> = ({
@@ -24,11 +27,16 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
   items,
   totalNotes,
   grandTotal,
-  currencySymbol,
+  savedNotes,
   includeDateTime,
+  includeNote,
+  onToggleDateTime,
+  onToggleNote,
   onShowToast,
-  onOpenDateTimePrompt,
 }) => {
+  const [selectedNoteId, setSelectedNoteId] = useState<string>(() =>
+    savedNotes.length > 0 ? savedNotes[0].id : ''
+  );
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageBlob, setImageBlob] = useState<Blob | null>(null);
   const [imageBase64, setImageBase64] = useState<string | null>(null);
@@ -36,7 +44,17 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
   const [isSharing, setIsSharing] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
 
-  // Generate image receipt dynamically based on latest calculation
+  // Sync selected note if notes list changes
+  useEffect(() => {
+    if (savedNotes.length > 0 && !savedNotes.some((n) => n.id === selectedNoteId)) {
+      setSelectedNoteId(savedNotes[0].id);
+    }
+  }, [savedNotes, selectedNoteId]);
+
+  const selectedNote = savedNotes.find((n) => n.id === selectedNoteId);
+  const noteContentToInclude = selectedNote ? selectedNote.title || selectedNote.content : '';
+
+  // Generate image receipt dynamically based on latest calculation and independent checkboxes
   useEffect(() => {
     if (!isOpen) return;
 
@@ -47,8 +65,9 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
       items,
       totalNotes,
       grandTotal,
-      currencySymbol,
       includeDateTime,
+      includeNote: includeNote && savedNotes.length > 0,
+      noteText: noteContentToInclude,
       date: new Date(),
     })
       .then((res) => {
@@ -70,7 +89,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, items, totalNotes, grandTotal, currencySymbol, includeDateTime]);
+  }, [isOpen, items, totalNotes, grandTotal, includeDateTime, includeNote, noteContentToInclude]);
 
   if (!isOpen) return null;
 
@@ -78,8 +97,9 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
     items,
     totalNotes,
     grandTotal,
-    currencySymbol,
     includeDateTime,
+    includeNote && savedNotes.length > 0,
+    noteContentToInclude,
     new Date()
   );
 
@@ -89,14 +109,14 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
     try {
       if (Capacitor.isNativePlatform()) {
         await Share.share({
-          title: 'SumNote Cash Summary',
+          title: 'CASH SUMMARY',
           text: textSummary,
           dialogTitle: 'Share Cash Calculation',
         });
         onShowToast('success', 'Shared calculation text');
       } else if (navigator.share) {
         await navigator.share({
-          title: 'SumNote Cash Summary',
+          title: 'CASH SUMMARY',
           text: textSummary,
         });
         onShowToast('success', 'Shared calculation text');
@@ -120,7 +140,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
     }
   };
 
-  // 2. Share as Image (Fixed: Actual PNG file attachment via Capacitor Filesystem & Web Share)
+  // 2. Share as Image (Actual PNG file attachment)
   const handleShareImage = async () => {
     if (!imageBase64 || !imageBlob) {
       onShowToast('info', 'Please wait for image to finish generating...');
@@ -132,7 +152,6 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
       const fileName = `SumNote_Cash_Summary_${Date.now()}.png`;
 
       if (Capacitor.isNativePlatform()) {
-        // ANDROID NATIVE APK: Write PNG to Cache and share valid file URI
         try {
           await Filesystem.writeFile({
             path: fileName,
@@ -146,7 +165,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
           });
 
           await Share.share({
-            title: 'SumNote Cash Summary',
+            title: 'CASH SUMMARY',
             files: [uriResult.uri],
             dialogTitle: 'Share Cash Summary Image',
           });
@@ -156,21 +175,19 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
         } catch (nativeErr: any) {
           if (nativeErr?.name === 'AbortError') return;
           console.error('Native image share failed', nativeErr);
-          onShowToast('error', `Failed to share image: ${nativeErr?.message || 'Permission or FileProvider error'}`);
+          onShowToast('error', `Failed to share image: ${nativeErr?.message || 'Permission error'}`);
         }
       } else {
-        // WEB / LOCALHOST
+        // Web / Localhost
         const file = new File([imageBlob], fileName, { type: 'image/png' });
-
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({
             files: [file],
-            title: 'SumNote Cash Summary',
+            title: 'CASH SUMMARY',
           });
           onShowToast('success', 'Image shared successfully');
           onClose();
         } else {
-          // Fallback to downloading image without silently downgrading to text
           handleDownloadImage();
           onShowToast('info', 'Web Share file attachment not supported on this browser. Image downloaded.');
         }
@@ -226,7 +243,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
           <div className="flex items-center gap-2">
             <Share2 className="w-4 h-4 text-teal" />
             <h2 id="share-sheet-title" className="text-sm font-bold text-navy dark:text-white">
-              Share Calculation
+              Share Cash Summary
             </h2>
           </div>
           <button
@@ -238,48 +255,91 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
           </button>
         </div>
 
-        {/* Content & Live Preview */}
+        {/* Content & Options */}
         <div className="p-3.5 sm:p-4 overflow-y-auto space-y-3.5">
-          {/* Date & Time Status Bar */}
-          <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light text-xs">
-            <div className="flex items-center gap-2 text-gray-600 dark:text-gray-300">
-              <Calendar className="w-3.5 h-3.5 text-teal" />
-              <span className="text-[11px] font-medium">
-                Date & Time: {includeDateTime ? 'Included' : 'Hidden'}
+          {/* Checkboxes: Independent Date/Time & Include Note controls */}
+          <div className="bg-warmWhite dark:bg-navy-dark p-3 rounded-lg border border-lightGray dark:border-navy-light space-y-2.5">
+            {/* Checkbox 1: Include Date & Time */}
+            <label className="flex items-center justify-between cursor-pointer select-none">
+              <span className="text-xs font-semibold text-navy dark:text-gray-200 flex items-center gap-2">
+                <Calendar className="w-3.5 h-3.5 text-teal" />
+                Include Date & Time
               </span>
+              <input
+                type="checkbox"
+                checked={includeDateTime}
+                onChange={(e) => onToggleDateTime(e.target.checked)}
+                className="w-4 h-4 text-teal rounded border-lightGray dark:border-navy-light focus:ring-teal cursor-pointer"
+              />
+            </label>
+
+            {/* Checkbox 2: Include Note */}
+            <div className="pt-2 border-t border-lightGray dark:border-navy-light space-y-2">
+              <label className="flex items-center justify-between cursor-pointer select-none">
+                <span className="text-xs font-semibold text-navy dark:text-gray-200 flex items-center gap-2">
+                  <FileCheck2 className="w-3.5 h-3.5 text-teal" />
+                  Include Note
+                </span>
+                <input
+                  type="checkbox"
+                  checked={includeNote}
+                  onChange={(e) => onToggleNote(e.target.checked)}
+                  className="w-4 h-4 text-teal rounded border-lightGray dark:border-navy-light focus:ring-teal cursor-pointer"
+                />
+              </label>
+
+              {/* Note Selector if Include Note is checked */}
+              {includeNote && (
+                <div className="pt-1">
+                  {savedNotes.length > 0 ? (
+                    <div>
+                      <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">
+                        Select note to include:
+                      </label>
+                      <select
+                        value={selectedNoteId}
+                        onChange={(e) => setSelectedNoteId(e.target.value)}
+                        className="w-full text-xs font-medium py-1.5 px-2 rounded border border-lightGray-border dark:border-navy-light bg-white dark:bg-navy text-darkText dark:text-white focus:outline-none focus:border-teal"
+                      >
+                        {savedNotes.map((note) => (
+                          <option key={note.id} value={note.id}>
+                            {note.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-300 italic bg-amber-50 dark:bg-amber-950/40 p-2 rounded border border-amber-200 dark:border-amber-900/40">
+                      No saved notes available. Create a note in the Notes tab first.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
-            {onOpenDateTimePrompt && (
-              <button
-                onClick={onOpenDateTimePrompt}
-                className="text-[11px] font-bold text-teal hover:underline"
-              >
-                Change
-              </button>
-            )}
           </div>
 
-          {/* Card Preview */}
-          <div className="bg-warmWhite dark:bg-navy-dark p-2.5 sm:p-3 rounded-lg border border-lightGray dark:border-navy-light">
+          {/* Visual Receipt Preview */}
+          <div className="bg-warmWhite dark:bg-navy-dark p-2.5 rounded-lg border border-lightGray dark:border-navy-light">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
-                Voucher Preview
+                Receipt Preview
               </span>
               <span className="text-[11px] font-semibold text-teal font-mono">
-                {totalNotes} notes • {currencySymbol}{grandTotal.toLocaleString('en-IN')}
+                {totalNotes} notes • ₹{grandTotal.toLocaleString('en-IN')}
               </span>
             </div>
 
             {isGenerating ? (
-              <div className="h-40 flex flex-col items-center justify-center gap-2 text-gray-400">
+              <div className="h-36 flex flex-col items-center justify-center gap-2 text-gray-400">
                 <Loader2 className="w-5 h-5 animate-spin text-teal" />
-                <span className="text-xs">Generating high-res PNG voucher...</span>
+                <span className="text-xs">Generating receipt...</span>
               </div>
             ) : imagePreview ? (
-              <div className="relative rounded overflow-hidden border border-lightGray dark:border-navy-light shadow-xs max-h-48 bg-white flex items-center justify-center">
+              <div className="relative rounded overflow-hidden border border-lightGray dark:border-navy-light shadow-2xs max-h-44 bg-white flex items-center justify-center p-1">
                 <img
                   src={imagePreview}
-                  alt="SumNote Cash Summary Preview"
-                  className="w-full h-auto max-h-48 object-contain"
+                  alt="Cash Summary Receipt Preview"
+                  className="w-full h-auto max-h-44 object-contain"
                 />
               </div>
             ) : null}
