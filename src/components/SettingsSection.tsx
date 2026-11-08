@@ -1,0 +1,224 @@
+import React from 'react';
+import { Moon, Sun, DollarSign, Check, RotateCcw, Trash2, Info, ShieldCheck, Smartphone } from 'lucide-react';
+import { AppSettings } from '../types';
+
+interface SettingsSectionProps {
+  settings: AppSettings;
+  onUpdateSettings: (newSettings: Partial<AppSettings>) => void;
+  onRestoreDefaultDenominations: () => void;
+  onClearAllData: () => void;
+}
+
+export const SettingsSection: React.FC<SettingsSectionProps> = ({
+  settings,
+  onUpdateSettings,
+  onRestoreDefaultDenominations,
+  onClearAllData,
+}) => {
+  const currencies = [
+    { symbol: '₹', label: 'INR (₹)' },
+    { symbol: '$', label: 'USD ($)' },
+    { symbol: '€', label: 'EUR (€)' },
+    { symbol: '£', label: 'GBP (£)' },
+    { symbol: '¥', label: 'JPY / CNY (¥)' },
+    { symbol: '₨', label: 'PKR / NPR (₨)' },
+    { symbol: 'د.إ', label: 'AED (د.إ)' },
+    { symbol: '৳', label: 'BDT (৳)' },
+  ];
+
+  return (
+    <div className="max-w-md mx-auto w-full px-4 pt-3 pb-24 space-y-4 min-h-[calc(100vh-3.5rem-3.5rem)]">
+      {/* Appearance Section */}
+      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light overflow-hidden shadow-xs">
+        <div className="px-4 py-3 border-b border-lightGray dark:border-navy-light">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            Appearance & Theme
+          </h3>
+        </div>
+        <div className="p-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded bg-lightGray-bg dark:bg-navy-card flex items-center justify-center text-teal">
+              {settings.theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            </div>
+            <div>
+              <p className="text-xs font-bold text-navy dark:text-white">Dark Mode</p>
+              <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                Optimized for low-light environments
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={() => onUpdateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+            className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
+              settings.theme === 'dark' ? 'bg-teal' : 'bg-gray-300'
+            }`}
+            aria-label="Toggle Dark Mode"
+          >
+            <div
+              className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
+                settings.theme === 'dark' ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+      </div>
+
+      {/* Currency & Financial Preferences */}
+      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light overflow-hidden shadow-xs">
+        <div className="px-4 py-3 border-b border-lightGray dark:border-navy-light">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            Currency & Display
+          </h3>
+        </div>
+
+        <div className="p-4 space-y-4">
+          {/* Currency Selector */}
+          <div>
+            <label className="block text-xs font-semibold text-navy dark:text-white mb-2">
+              Currency Symbol
+            </label>
+            <div className="grid grid-cols-4 gap-2">
+              {currencies.map((curr) => {
+                const isSelected = settings.currencySymbol === curr.symbol;
+                return (
+                  <button
+                    key={curr.symbol}
+                    onClick={() => onUpdateSettings({ currencySymbol: curr.symbol })}
+                    className={`py-2 px-1 text-center rounded border text-xs font-semibold transition-all ${
+                      isSelected
+                        ? 'border-teal bg-teal-subtle dark:bg-teal-subtleDark text-teal dark:text-teal-light'
+                        : 'border-lightGray dark:border-navy-light bg-warmWhite dark:bg-navy-dark text-darkText dark:text-gray-300 hover:border-gray-400'
+                    }`}
+                  >
+                    {curr.symbol} {curr.label.split(' ')[0]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Amount in words toggle */}
+          <div className="flex items-center justify-between pt-2 border-t border-lightGray dark:border-navy-light">
+            <div>
+              <p className="text-xs font-bold text-navy dark:text-white">Amount in Words</p>
+              <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                Display Indian / International number words
+              </p>
+            </div>
+            <button
+              onClick={() => onUpdateSettings({ showNumberWords: !settings.showNumberWords })}
+              className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
+                settings.showNumberWords ? 'bg-teal' : 'bg-gray-300'
+              }`}
+              aria-label="Toggle Amount in Words"
+            >
+              <div
+                className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
+                  settings.showNumberWords ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Share zero quantity items toggle */}
+          <div className="flex items-center justify-between pt-2 border-t border-lightGray dark:border-navy-light">
+            <div>
+              <p className="text-xs font-bold text-navy dark:text-white">Include Zero Rows in Share</p>
+              <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                Include denominations with 0 quantity in exported summary
+              </p>
+            </div>
+            <button
+              onClick={() => onUpdateSettings({ includeZeroInShare: !settings.includeZeroInShare })}
+              className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
+                settings.includeZeroInShare ? 'bg-teal' : 'bg-gray-300'
+              }`}
+              aria-label="Toggle Zero Rows in Share"
+            >
+              <div
+                className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
+                  settings.includeZeroInShare ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Data Management */}
+      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light overflow-hidden shadow-xs">
+        <div className="px-4 py-3 border-b border-lightGray dark:border-navy-light">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            Data & Presets
+          </h3>
+        </div>
+
+        <div className="p-4 space-y-3">
+          <button
+            onClick={() => {
+              if (window.confirm('Restore standard Indian cash denominations (₹2000 to ₹1)?')) {
+                onRestoreDefaultDenominations();
+              }
+            }}
+            className="w-full flex items-center justify-between p-2.5 rounded border border-lightGray dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal transition-colors text-left"
+          >
+            <div className="flex items-center gap-2.5">
+              <RotateCcw className="w-4 h-4 text-teal" />
+              <div>
+                <p className="text-xs font-bold text-navy dark:text-white">Restore Default Denominations</p>
+                <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                  Resets to standard 2000, 500, 200, 100, 50, 20, 10, 5, 2, 1
+                </p>
+              </div>
+            </div>
+          </button>
+
+          <button
+            onClick={() => {
+              if (window.confirm('Clear all saved calculations, notes, and preferences? This cannot be undone.')) {
+                onClearAllData();
+              }
+            }}
+            className="w-full flex items-center justify-between p-2.5 rounded border border-red-200 dark:border-red-900/40 bg-red-50/40 dark:bg-red-950/20 hover:bg-red-50 transition-colors text-left"
+          >
+            <div className="flex items-center gap-2.5">
+              <Trash2 className="w-4 h-4 text-actionRed" />
+              <div>
+                <p className="text-xs font-bold text-actionRed">Clear All Data</p>
+                <p className="text-[10px] text-red-500/80">
+                  Wipes local quantities and notes completely
+                </p>
+              </div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      {/* About SumNote */}
+      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light p-4 shadow-xs">
+        <div className="flex items-center gap-2.5 mb-2">
+          <div className="w-7 h-7 rounded bg-navy dark:bg-teal flex items-center justify-center text-white font-bold text-xs">
+            ₹
+          </div>
+          <div>
+            <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.0.0</h4>
+            <p className="text-[10px] text-teal font-medium">Premium Mobile Cash Utility</p>
+          </div>
+        </div>
+        <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-relaxed">
+          100% offline, privacy-first cash denomination calculator and finance assistant. All data is kept strictly on your device.
+        </p>
+
+        <div className="mt-3 pt-3 border-t border-lightGray dark:border-navy-light flex items-center justify-between text-[10px] text-gray-400">
+          <span className="flex items-center gap-1">
+            <ShieldCheck className="w-3.5 h-3.5 text-totalGreen" /> No External Telemetry
+          </span>
+          <span className="flex items-center gap-1">
+            <Smartphone className="w-3.5 h-3.5 text-teal" /> Android Ready APK
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};

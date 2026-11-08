@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-navy: #172033;
+    --color-teal: #087F8C;
+    --color-mint: #DDF5ED;
+    --color-warm-white: #FAFAF7;
+    --color-light-gray: #E8EAED;
+    --color-dark-text: #202631;
+    --color-green: #16865C;
+    --color-red: #D94848;
+    --color-amber: #F2B544;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+
+  input, textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D3D7DC;
+  border-radius: 4px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #23304c;
+}
