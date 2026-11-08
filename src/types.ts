@@ -36,6 +36,8 @@ export interface AppSettings {
   currencySymbol: string;
   includeZeroInShare: boolean;
   showNumberWords: boolean;
+  includeDateTimeInShare?: boolean;
 }
 
 export type ActiveTab = 'cash' | 'calc' | 'notes' | 'settings';
+

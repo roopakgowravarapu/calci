@@ -62,3 +62,4 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({ activeTab, o
     </nav>
   );
 };
+

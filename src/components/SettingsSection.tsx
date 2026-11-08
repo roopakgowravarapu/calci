@@ -98,6 +98,29 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
             </div>
           </div>
 
+          {/* Date & Time in Share Toggle */}
+          <div className="flex items-center justify-between pt-2 border-t border-lightGray dark:border-navy-light">
+            <div>
+              <p className="text-xs font-bold text-navy dark:text-white">Include Date & Time in Summary</p>
+              <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                Display timestamp on shared text & image (e.g. 08 Nov 2026 at 12:03 pm)
+              </p>
+            </div>
+            <button
+              onClick={() => onUpdateSettings({ includeDateTimeInShare: !(settings.includeDateTimeInShare ?? true) })}
+              className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
+                (settings.includeDateTimeInShare ?? true) ? 'bg-teal' : 'bg-gray-300'
+              }`}
+              aria-label="Toggle Date and Time in Summary"
+            >
+              <div
+                className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
+                  (settings.includeDateTimeInShare ?? true) ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
           {/* Amount in words toggle */}
           <div className="flex items-center justify-between pt-2 border-t border-lightGray dark:border-navy-light">
             <div>
@@ -222,3 +245,4 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
     </div>
   );
 };
+

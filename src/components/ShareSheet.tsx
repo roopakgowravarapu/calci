@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Share2, FileText, Image as ImageIcon, Copy, Download, X, Check, Loader2 } from 'lucide-react';
 import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
@@ -12,7 +12,7 @@ interface ShareSheetProps {
   totalNotes: number;
   grandTotal: number;
   currencySymbol: string;
-  includeZero: boolean;
+  includeDateTime: boolean;
   onShowToast: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
@@ -23,7 +23,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
   totalNotes,
   grandTotal,
   currencySymbol,
-  includeZero,
+  includeDateTime,
   onShowToast,
 }) => {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -31,7 +31,16 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
 
-  // Generate preview whenever sheet opens
+  // Fresh timestamp every time the sheet opens
+  const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    if (isOpen) {
+      setCurrentDate(new Date());
+    }
+  }, [isOpen]);
+
+  // Generate preview whenever sheet opens or items change
   useEffect(() => {
     if (!isOpen) return;
 
@@ -43,7 +52,8 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
       totalNotes,
       grandTotal,
       currencySymbol,
-      includeZero,
+      includeDateTime,
+      date: currentDate,
     })
       .then((res) => {
         if (isMounted) {
@@ -60,31 +70,34 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, items, totalNotes, grandTotal, currencySymbol, includeZero]);
+  }, [isOpen, items, totalNotes, grandTotal, currencySymbol, includeDateTime, currentDate]);
+
+  const textSummary = useMemo(() => {
+    return generateTextSummary(
+      items,
+      totalNotes,
+      grandTotal,
+      currencySymbol,
+      includeDateTime,
+      currentDate
+    );
+  }, [items, totalNotes, grandTotal, currencySymbol, includeDateTime, currentDate]);
 
   if (!isOpen) return null;
-
-  const textSummary = generateTextSummary(
-    items,
-    totalNotes,
-    grandTotal,
-    currencySymbol,
-    includeZero
-  );
 
   // 1. Share as Text
   const handleShareText = async () => {
     try {
       if (Capacitor.isNativePlatform()) {
         await Share.share({
-          title: 'SumNote Cash Summary',
+          title: 'CASH SUMMARY',
           text: textSummary,
-          dialogTitle: 'Share Cash Calculation',
+          dialogTitle: 'Share Cash Summary',
         });
         onShowToast('success', 'Shared successfully');
       } else if (navigator.share) {
         await navigator.share({
-          title: 'SumNote Cash Summary',
+          title: 'CASH SUMMARY',
           text: textSummary,
         });
         onShowToast('success', 'Shared successfully');
@@ -95,7 +108,6 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
       onClose();
     } catch (e: any) {
       if (e?.name !== 'AbortError') {
-        // Fallback to clipboard
         try {
           await navigator.clipboard.writeText(textSummary);
           onShowToast('info', 'Copied text to clipboard (Share unavailable)');
@@ -115,25 +127,23 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
     }
 
     try {
-      const fileName = `sumnote_${Date.now()}.png`;
+      const fileName = `sumnote_cash_${Date.now()}.png`;
       const file = new File([imageBlob], fileName, { type: 'image/png' });
 
       if (Capacitor.isNativePlatform()) {
-        // Native Capacitor Share can share text or web files
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({
             files: [file],
-            title: 'SumNote Cash Summary',
-            text: `Cash Grand Total: ${currencySymbol}${grandTotal.toLocaleString('en-IN')}`,
+            title: 'CASH SUMMARY',
+            text: `GRAND TOTAL: ${currencySymbol}${grandTotal.toLocaleString('en-IN')}`,
           });
           onShowToast('success', 'Image shared successfully');
           onClose();
           return;
         }
 
-        // If files cannot be directly shared, try Capacitor Share with title/text
         await Share.share({
-          title: 'SumNote Cash Summary',
+          title: 'CASH SUMMARY',
           text: textSummary,
           dialogTitle: 'Share Calculation',
         });
@@ -141,15 +151,14 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
       } else if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
-          title: 'SumNote Cash Summary',
-          text: `Total: ${currencySymbol}${grandTotal.toLocaleString('en-IN')}`,
+          title: 'CASH SUMMARY',
+          text: `GRAND TOTAL: ${currencySymbol}${grandTotal.toLocaleString('en-IN')}`,
         });
         onShowToast('success', 'Shared successfully');
         onClose();
       } else {
-        // Fallback to auto-download image
         handleDownloadImage();
-        onShowToast('info', 'Image downloaded. You can now share it via WhatsApp.');
+        onShowToast('info', 'Image downloaded. You can now share it.');
       }
     } catch (e: any) {
       if (e?.name !== 'AbortError') {
@@ -200,7 +209,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
           <div className="flex items-center gap-2">
             <Share2 className="w-4 h-4 text-teal" />
             <h2 id="share-sheet-title" className="text-sm font-bold text-navy dark:text-white">
-              Share Calculation
+              Share Cash Summary
             </h2>
           </div>
           <button
@@ -254,7 +263,7 @@ export const ShareSheet: React.FC<ShareSheetProps> = ({
               <div>
                 <p className="text-xs font-bold text-navy dark:text-white">Share as Text</p>
                 <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
-                  WhatsApp, SMS, Email
+                  WhatsApp, SMS, Telegram
                 </p>
               </div>
             </button>

@@ -36,6 +36,22 @@ export function formatNumberOnly(num: number): string {
 }
 
 /**
+ * Format date & time as: "08 Nov 2026 at 12:03 pm"
+ */
+export function formatSummaryDateTime(date: Date = new Date()): string {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = date.toLocaleString('en-US', { month: 'short' });
+  const year = date.getFullYear();
+  let hours = date.getHours();
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const ampm = hours >= 12 ? 'pm' : 'am';
+  hours = hours % 12;
+  hours = hours ? hours : 12; // 0 becomes 12
+  const formattedHours = String(hours).padStart(2, '0');
+  return `${day} ${month} ${year} at ${formattedHours}:${minutes} ${ampm}`;
+}
+
+/**
  * Convert number to words (English / Indian numbering system: Lakhs, Crores)
  */
 export function numberToWords(amount: number): string {
@@ -94,34 +110,40 @@ export function numberToWords(amount: number): string {
 }
 
 /**
- * Format Cash Summary Text according to Section 14.A specifications
+ * Format Cash Summary Text according to the exact updated specification:
+ * 
+ * *CASH SUMMARY*
+ * 
+ * Date: 08 Nov 2026 at 12:03 pm
+ * 
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ * 
+ * ₹10 × 2 = ₹20
+ * ₹100 × 5 = ₹500
+ * ₹500 × 2 = ₹1,000
+ * 
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ * 
+ * Total Notes: 9
+ * 
+ * GRAND TOTAL: ₹1,520
+ * 
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  */
 export function generateTextSummary(
   items: { denomination: number; quantity: number; amount: number }[],
   totalNotes: number,
   grandTotal: number,
-  currencySymbol: string,
-  includeZero: boolean,
-  includeWords: boolean = true
+  currencySymbol: string = '₹',
+  includeDateTime: boolean = true,
+  date: Date = new Date()
 ): string {
   const line = '━━━━━━━━━━━━━━━━━━━━━━━━━━━━';
-  const now = new Date();
-  const dateStr = now.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-  const timeStr = now.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
-
-  const filtered = includeZero ? items : items.filter(i => i.quantity > 0);
+  const filtered = items.filter(i => i.quantity > 0);
 
   let rowsText = '';
   if (filtered.length === 0) {
-    rowsText = 'No cash entered.\n';
+    rowsText = 'No cash entered.';
   } else {
     rowsText = filtered
       .map(
@@ -131,19 +153,23 @@ export function generateTextSummary(
       .join('\n');
   }
 
-  const words = includeWords && grandTotal > 0 ? `\nIn Words: ${numberToWords(grandTotal)}\n` : '';
+  const dateBlock = includeDateTime
+    ? `\n\nDate: ${formatSummaryDateTime(date)}`
+    : '';
 
-  return `SUMNOTE – CASH SUMMARY
-${line}
-Date: ${dateStr} at ${timeStr}
+  return `*CASH SUMMARY*${dateBlock}
+
 ${line}
 
 ${rowsText}
 
 ${line}
+
 Total Notes: ${formatNumberOnly(totalNotes)}
+
 GRAND TOTAL: ${currencySymbol}${formatNumberOnly(grandTotal)}
-${line}${words}`;
+
+${line}`;
 }
 
 export function formatDate(timestamp: number): string {

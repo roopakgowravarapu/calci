@@ -159,3 +159,4 @@ When you push code or open a pull request:
 
 ## 📄 License
 MIT License. Free to use for personal and commercial financial operations.
+

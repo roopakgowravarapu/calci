@@ -63,9 +63,11 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
           <span>Tap minus (−) to remove a denomination.</span>
           <button
             onClick={onOpenAddModal}
-            className="font-bold underline text-teal hover:text-teal-dark"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal hover:text-teal-dark dark:text-teal-light py-0.5 px-1.5 rounded hover:bg-teal/10 active:opacity-75 transition-all"
+            aria-label="Add New Denomination"
           >
-            + Add New
+            <Plus className="w-3 h-3 stroke-[2.5]" />
+            <span>Add New</span>
           </button>
         </div>
       )}
@@ -263,3 +265,4 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
     </div>
   );
 };
+

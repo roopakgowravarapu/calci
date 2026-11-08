@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Edit2, FileText, ChevronRight, X, Check, Calendar, Banknote } from 'lucide-react';
+import { Plus, Trash2, Edit2, FileText, X, Check, Calendar, Banknote, AlertCircle } from 'lucide-react';
 import { NoteItem } from '../types';
 import { formatDate, formatCurrency, formatNumberOnly } from '../utils/formatters';
 
@@ -20,11 +20,13 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editContent, setEditContent] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   const handleStartNewNote = () => {
     setActiveNote(null);
     setEditTitle('');
     setEditContent('');
+    setError(null);
     setIsEditing(true);
   };
 
@@ -32,19 +34,21 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
     setActiveNote(note);
     setEditTitle(note.title);
     setEditContent(note.content);
+    setError(null);
     setIsEditing(true);
   };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editTitle.trim() && !editContent.trim()) {
-      setIsEditing(false);
+    const cleanTitle = editTitle.trim();
+    if (!cleanTitle) {
+      setError('Note Title is required before saving.');
       return;
     }
 
     onSaveNote({
       id: activeNote?.id,
-      title: editTitle.trim() || 'Untitled Note',
+      title: cleanTitle,
       content: editContent.trim(),
     });
 
@@ -77,59 +81,79 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
           className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-teal text-white text-xs font-semibold hover:bg-teal-dark active:scale-95 transition-all shadow-xs"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>New Note</span>
+          <span>Add Note</span>
         </button>
       </div>
 
       {/* Editor Modal */}
       {isEditing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
           <div
-            className="w-full max-w-md bg-white dark:bg-navy rounded-xl shadow-2xl border border-lightGray dark:border-navy-light overflow-hidden flex flex-col max-h-[85vh]"
+            className="w-full max-w-sm bg-white dark:bg-navy rounded-lg shadow-2xl border border-lightGray dark:border-navy-light overflow-hidden flex flex-col"
             role="dialog"
             aria-modal="true"
           >
-            <div className="flex items-center justify-between px-5 py-3 border-b border-lightGray dark:border-navy-light">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-lightGray dark:border-navy-light">
               <h3 className="text-sm font-bold text-navy dark:text-white">
-                {activeNote ? 'Edit Note' : 'Create New Note'}
+                {activeNote ? 'Edit Note' : 'Add Note'}
               </h3>
               <button
                 onClick={() => setIsEditing(false)}
-                className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-4 flex-1 flex flex-col gap-3">
-              <input
-                type="text"
-                placeholder="Note Title (e.g. Daily Closing, Branch Transfer...)"
-                value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-bold rounded border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark text-navy dark:text-white focus:outline-none focus:border-teal"
-                autoFocus
-              />
+            <form onSubmit={handleSave} className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-navy dark:text-white mb-1.5">
+                  Note Title <span className="text-actionRed">*</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. November Cash Collection"
+                  value={editTitle}
+                  onChange={(e) => {
+                    setEditTitle(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  className="w-full px-3 py-2 text-sm font-medium rounded border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark text-darkText dark:text-white focus:outline-none focus:border-teal"
+                  autoFocus
+                />
+              </div>
 
-              <textarea
-                placeholder="Write your note, transaction remarks, cashier name, or denominations detail..."
-                value={editContent}
-                onChange={(e) => setEditContent(e.target.value)}
-                rows={8}
-                className="w-full p-3 text-xs leading-relaxed rounded border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark text-darkText dark:text-gray-200 focus:outline-none focus:border-teal resize-none flex-1"
-              />
+              <div>
+                <label className="block text-xs font-bold text-navy dark:text-white mb-1.5">
+                  Note Content
+                </label>
+                <textarea
+                  placeholder="e.g. Received ₹8,000 from today's collection."
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  rows={4}
+                  className="w-full p-3 text-xs leading-relaxed rounded border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark text-darkText dark:text-white focus:outline-none focus:border-teal resize-none"
+                />
+              </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-lightGray dark:border-navy-light">
+              {error && (
+                <div className="flex items-center gap-2 p-2.5 rounded bg-red-50 dark:bg-red-950/40 text-actionRed text-xs font-medium border border-red-200 dark:border-red-900/50">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-lightGray dark:border-navy-light">
                 <button
                   type="button"
                   onClick={() => setIsEditing(false)}
-                  className="px-3 py-2 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-lightGray-bg dark:hover:bg-navy-card rounded"
+                  className="px-4 py-2 text-xs font-semibold rounded border border-lightGray-border dark:border-navy-light text-gray-600 dark:text-gray-300 hover:bg-lightGray-bg dark:hover:bg-navy-card transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded bg-teal text-white hover:bg-teal-dark active:scale-95"
+                  className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded bg-teal text-white hover:bg-teal-dark active:scale-95 transition-all shadow-xs"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Save Note</span>
@@ -144,7 +168,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
       {activeNote && !isEditing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
           <div
-            className="w-full max-w-md bg-white dark:bg-navy rounded-xl shadow-2xl border border-lightGray dark:border-navy-light overflow-hidden flex flex-col max-h-[85vh]"
+            className="w-full max-w-sm bg-white dark:bg-navy rounded-lg shadow-2xl border border-lightGray dark:border-navy-light overflow-hidden flex flex-col max-h-[85vh]"
             role="dialog"
             aria-modal="true"
           >
@@ -178,8 +202,10 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
             </div>
 
             {/* Note Content */}
-            <div className="p-5 overflow-y-auto space-y-4">
-              <h2 className="text-base font-bold text-navy dark:text-white">{activeNote.title}</h2>
+            <div className="p-5 overflow-y-auto space-y-3">
+              <h2 className="text-base font-bold text-navy dark:text-white leading-snug">
+                {activeNote.title}
+              </h2>
               {activeNote.content && (
                 <p className="text-xs leading-relaxed text-darkText dark:text-gray-300 whitespace-pre-wrap">
                   {activeNote.content}
@@ -188,7 +214,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
 
               {/* Cash Snapshot if attached */}
               {activeNote.cashSnapshot && (
-                <div className="mt-3 p-3 rounded-lg border border-teal/20 bg-teal-subtle/40 dark:bg-teal-subtleDark/40">
+                <div className="mt-3 p-3 rounded border border-teal/20 bg-teal-subtle/40 dark:bg-teal-subtleDark/40">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[11px] font-bold text-teal flex items-center gap-1">
                       <Banknote className="w-3.5 h-3.5" /> Cash Breakdown
@@ -224,7 +250,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
       {/* Notes List */}
       {notes.length === 0 ? (
         <div className="py-16 text-center">
-          <div className="w-12 h-12 rounded-full bg-lightGray dark:bg-navy-card flex items-center justify-center mx-auto text-gray-400 mb-3">
+          <div className="w-12 h-12 rounded-lg bg-lightGray dark:bg-navy-card flex items-center justify-center mx-auto text-gray-400 mb-3">
             <FileText className="w-6 h-6" />
           </div>
           <p className="text-sm font-semibold text-navy dark:text-white mb-1">No Notes Saved Yet</p>
@@ -235,7 +261,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
             onClick={handleStartNewNote}
             className="px-4 py-2 rounded bg-teal text-white text-xs font-bold"
           >
-            Create First Note
+            Add Note
           </button>
         </div>
       ) : (
@@ -247,9 +273,9 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
               className="p-3.5 rounded-lg border border-lightGray dark:border-navy-light bg-white dark:bg-navy hover:border-teal transition-all cursor-pointer shadow-xs"
             >
               <div className="flex items-start justify-between gap-2 mb-1">
-                <h4 className="text-xs font-bold text-navy dark:text-white truncate">
+                <h3 className="text-sm font-bold text-navy dark:text-white leading-snug">
                   {note.title}
-                </h4>
+                </h3>
                 <span className="text-[10px] text-gray-400 shrink-0 flex items-center gap-1">
                   <Calendar className="w-3 h-3" />
                   {formatDate(note.updatedAt || note.createdAt)}
@@ -257,7 +283,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
               </div>
 
               {note.content && (
-                <p className="text-[11px] text-gray-600 dark:text-gray-300 line-clamp-2 leading-relaxed">
+                <p className="text-xs text-gray-600 dark:text-gray-300 line-clamp-2 leading-relaxed">
                   {note.content}
                 </p>
               )}

@@ -1,11 +1,11 @@
-import { formatCurrency, formatNumberOnly, numberToWords } from './formatters';
+import { formatCurrency, formatNumberOnly, formatSummaryDateTime, numberToWords } from './formatters';
 
 interface ReceiptData {
   items: { denomination: number; quantity: number; amount: number }[];
   totalNotes: number;
   grandTotal: number;
   currencySymbol: string;
-  includeZero: boolean;
+  includeDateTime: boolean;
   date?: Date;
 }
 
@@ -14,9 +14,9 @@ interface ReceiptData {
  * Produces a PNG Blob & Data URL ready for sharing via WhatsApp or downloading.
  */
 export async function generateReceiptImage(data: ReceiptData): Promise<{ dataUrl: string; blob: Blob }> {
-  const { items, totalNotes, grandTotal, currencySymbol, includeZero, date = new Date() } = data;
+  const { items, totalNotes, grandTotal, currencySymbol, includeDateTime, date = new Date() } = data;
 
-  const filteredItems = includeZero ? items : items.filter((i) => i.quantity > 0);
+  const filteredItems = items.filter((i) => i.quantity > 0);
   const displayItems = filteredItems.length > 0 ? filteredItems : items;
 
   // High resolution scale
@@ -24,12 +24,12 @@ export async function generateReceiptImage(data: ReceiptData): Promise<{ dataUrl
   const width = 800;
   
   // Calculate dynamic height based on row count
-  const headerHeight = 160;
+  const headerHeight = includeDateTime ? 150 : 120;
   const tableHeaderHeight = 44;
   const rowHeight = 48;
   const tableHeight = displayItems.length * rowHeight;
-  const totalBoxHeight = 150;
-  const footerHeight = 60;
+  const totalBoxHeight = 130;
+  const footerHeight = 50;
   const padding = 40;
   const totalHeight = headerHeight + tableHeaderHeight + tableHeight + totalBoxHeight + footerHeight + padding * 2;
 
@@ -75,37 +75,27 @@ export async function generateReceiptImage(data: ReceiptData): Promise<{ dataUrl
 
   let currentY = cardY + 36;
 
-  // Header: SumNote Branding
+  // Header: CASH SUMMARY Branding
   ctx.fillStyle = '#172033'; // Deep Navy
   ctx.font = 'bold 26px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('SumNote', cardX + 28, currentY);
+  ctx.fillText('CASH SUMMARY', cardX + 28, currentY);
 
-  // Tagline
+  // Subtitle
   ctx.fillStyle = '#087F8C'; // Teal
   ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('CASH DENOMINATION SUMMARY', cardX + 28, currentY + 22);
+  ctx.fillText('SUMNOTE FINANCIAL UTILITY', cardX + 28, currentY + 22);
 
-  // Timestamp on the right
-  const dateFormatted = date.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-  const timeFormatted = date.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
+  // Timestamp on the right if enabled
+  if (includeDateTime) {
+    const dateTimeStr = formatSummaryDateTime(date);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#525B6C';
+    ctx.font = '600 13px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(`Date: ${dateTimeStr}`, cardX + cardW - 28, currentY + 12);
+  }
 
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#525B6C';
-  ctx.font = '500 13px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(dateFormatted, cardX + cardW - 28, currentY);
-  ctx.font = '500 12px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(timeFormatted, cardX + cardW - 28, currentY + 20);
-
-  currentY += 56;
+  currentY += includeDateTime ? 52 : 40;
 
   // Subtle Header Divider
   ctx.strokeStyle = '#E8EAED';
@@ -188,7 +178,7 @@ export async function generateReceiptImage(data: ReceiptData): Promise<{ dataUrl
   // Grand Total & Total Notes Box (Deep Navy #172033)
   const totalBoxY = currentY;
   const totalBoxW = cardW - 48;
-  const totalBoxH = 120;
+  const totalBoxH = 105;
 
   ctx.fillStyle = '#172033';
   ctx.beginPath();
@@ -199,44 +189,29 @@ export async function generateReceiptImage(data: ReceiptData): Promise<{ dataUrl
   ctx.textAlign = 'left';
   ctx.fillStyle = '#9CA3AF';
   ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('TOTAL PIECES (NOTES)', cardX + 44, totalBoxY + 34);
+  ctx.fillText('TOTAL NOTES', cardX + 44, totalBoxY + 36);
 
   ctx.fillStyle = '#FAFAF7';
   ctx.font = 'bold 26px "JetBrains Mono", monospace';
-  ctx.fillText(formatNumberOnly(totalNotes), cardX + 44, totalBoxY + 68);
+  ctx.fillText(formatNumberOnly(totalNotes), cardX + 44, totalBoxY + 70);
 
   // Inside Total Box: Right side - Grand Total
   ctx.textAlign = 'right';
   ctx.fillStyle = '#DDF5ED';
   ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('GRAND TOTAL', cardX + cardW - 44, totalBoxY + 34);
+  ctx.fillText('GRAND TOTAL', cardX + cardW - 44, totalBoxY + 36);
 
   ctx.fillStyle = '#34D399'; // Vibrant positive green
   ctx.font = 'bold 30px "JetBrains Mono", monospace';
-  ctx.fillText(formatCurrency(grandTotal, currencySymbol), cardX + cardW - 44, totalBoxY + 70);
+  ctx.fillText(formatCurrency(grandTotal, currencySymbol), cardX + cardW - 44, totalBoxY + 72);
 
-  // Amount in words at the bottom of the total box
-  const words = numberToWords(grandTotal);
-  if (words) {
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#E5E7EB';
-    ctx.font = 'italic 12px "Plus Jakarta Sans", sans-serif';
-    // Truncate if too long
-    const maxWordsWidth = totalBoxW - 40;
-    let dispWords = words;
-    if (ctx.measureText(dispWords).width > maxWordsWidth) {
-      dispWords = dispWords.substring(0, 75) + '...';
-    }
-    ctx.fillText(dispWords, cardX + 44, totalBoxY + 102);
-  }
-
-  currentY = totalBoxY + totalBoxH + 20;
+  currentY = totalBoxY + totalBoxH + 18;
 
   // Footer Branding & Authenticity
   ctx.textAlign = 'center';
   ctx.fillStyle = '#6B7280';
   ctx.font = '500 11px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('SumNote Mobile Financial Utility • Verified Accurate Calculation', cardX + cardW / 2, currentY + 14);
+  ctx.fillText('SumNote • Accurate Cash Calculation', cardX + cardW / 2, currentY + 12);
 
   // Convert canvas to Data URL and Blob
   const dataUrl = canvas.toDataURL('image/png', 1.0);

@@ -277,3 +277,4 @@ export const StandardCalculator: React.FC = () => {
     </div>
   );
 };
+
