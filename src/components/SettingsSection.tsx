@@ -1,5 +1,5 @@
 import React from 'react';
-import { Moon, Sun, DollarSign, RotateCcw, Trash2, Calendar, ShieldCheck, Smartphone } from 'lucide-react';
+import { Moon, Sun, DollarSign, RotateCcw, Trash2, Calendar, ShieldCheck, Smartphone, Share2, Download } from 'lucide-react';
 import { AppSettings } from '../types';
 
 interface SettingsSectionProps {
@@ -7,6 +7,7 @@ interface SettingsSectionProps {
   onUpdateSettings: (newSettings: Partial<AppSettings>) => void;
   onRestoreDefaultDenominations: () => void;
   onClearAllData: () => void;
+  onOpenShareApp: () => void;
 }
 
 export const SettingsSection: React.FC<SettingsSectionProps> = ({
@@ -14,6 +15,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   onUpdateSettings,
   onRestoreDefaultDenominations,
   onClearAllData,
+  onOpenShareApp,
 }) => {
   const currencies = [
     { symbol: '₹', label: 'INR (₹)' },
@@ -28,6 +30,33 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
 
   return (
     <div className="max-w-md mx-auto w-full px-3 sm:px-4 pt-3 pb-24 space-y-3.5 min-h-[calc(100vh-3.5rem-3.5rem)]">
+      {/* Share SumNote App Card (Section 17) */}
+      <div className="bg-gradient-to-r from-navy to-navy-light rounded-lg p-4 text-white shadow-md border border-navy-light">
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded bg-teal flex items-center justify-center text-white font-bold text-base shadow-xs">
+              <Share2 className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold leading-tight">Share SumNote App</h3>
+              <p className="text-[10px] text-teal-light">Send actual APK to Friends & Family</p>
+            </div>
+          </div>
+        </div>
+
+        <p className="text-[11px] text-gray-300 leading-relaxed mb-3">
+          Share the installed APK file directly via WhatsApp, Telegram, Quick Share, Bluetooth, or Gmail.
+        </p>
+
+        <button
+          onClick={onOpenShareApp}
+          className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded bg-teal hover:bg-teal-dark active:scale-[0.98] text-white text-xs font-bold transition-all shadow-xs"
+        >
+          <Smartphone className="w-4 h-4" />
+          <span>Share SumNote APK File</span>
+        </button>
+      </div>
+
       {/* Appearance Section */}
       <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light overflow-hidden shadow-2xs">
         <div className="px-4 py-2.5 border-b border-lightGray dark:border-navy-light">
@@ -121,7 +150,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
             </button>
           </div>
 
-          {/* Date & Time in Share Summary toggle (Section 15) */}
+          {/* Date & Time in Share Summary toggle */}
           <div className="flex items-center justify-between pt-2 border-t border-lightGray dark:border-navy-light">
             <div>
               <p className="text-xs font-bold text-navy dark:text-white flex items-center gap-1.5">
@@ -203,15 +232,26 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
 
       {/* About SumNote */}
       <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light p-4 shadow-2xs">
-        <div className="flex items-center gap-2.5 mb-2">
-          <div className="w-7 h-7 rounded bg-navy dark:bg-teal flex items-center justify-center text-white font-bold text-xs">
-            ₹
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded bg-navy dark:bg-teal flex items-center justify-center text-white font-bold text-xs">
+              ₹
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.0.1</h4>
+              <p className="text-[10px] text-teal font-medium">Premium Mobile Cash Utility</p>
+            </div>
           </div>
-          <div>
-            <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.0.1</h4>
-            <p className="text-[10px] text-teal font-medium">Premium Mobile Cash Utility</p>
-          </div>
+
+          <button
+            onClick={onOpenShareApp}
+            className="flex items-center gap-1 text-[11px] font-bold text-teal hover:underline"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Share APK</span>
+          </button>
         </div>
+
         <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-relaxed">
           100% offline, privacy-first cash denomination calculator and finance assistant. All data is stored strictly on your device.
         </p>

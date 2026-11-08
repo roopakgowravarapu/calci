@@ -16,6 +16,7 @@ import { AddDenominationModal } from './components/AddDenominationModal';
 import { ShareSheet } from './components/ShareSheet';
 import { SaveNoteDialog } from './components/SaveNoteDialog';
 import { DateTimePromptModal } from './components/DateTimePromptModal';
+import { ShareAppModal } from './components/ShareAppModal';
 import { Toast, ToastMessage } from './components/Toast';
 
 export const App: React.FC = () => {
@@ -36,6 +37,7 @@ export const App: React.FC = () => {
   const [isShareOpen, setIsShareOpen] = useState<boolean>(false);
   const [isSaveNoteDialogOpen, setIsSaveNoteDialogOpen] = useState<boolean>(false);
   const [isDateTimePromptOpen, setIsDateTimePromptOpen] = useState<boolean>(false);
+  const [isShareAppModalOpen, setIsShareAppModalOpen] = useState<boolean>(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Apply Theme & Status Bar
@@ -88,7 +90,9 @@ export const App: React.FC = () => {
     if (!Capacitor.isNativePlatform()) return;
 
     const backListener = CapApp.addListener('backButton', () => {
-      if (isSaveNoteDialogOpen) {
+      if (isShareAppModalOpen) {
+        setIsShareAppModalOpen(false);
+      } else if (isSaveNoteDialogOpen) {
         setIsSaveNoteDialogOpen(false);
       } else if (isDateTimePromptOpen) {
         setIsDateTimePromptOpen(false);
@@ -109,6 +113,7 @@ export const App: React.FC = () => {
       backListener.then((sub) => sub.remove()).catch(() => {});
     };
   }, [
+    isShareAppModalOpen,
     isSaveNoteDialogOpen,
     isDateTimePromptOpen,
     isAddModalOpen,
@@ -172,7 +177,6 @@ export const App: React.FC = () => {
   // Trigger Share Flow (handles Date & Time prompt on first use)
   const handleOpenShare = () => {
     if (settings.includeDateTimeInShare === null) {
-      // Prompt user on first use as required by Section 15
       setIsDateTimePromptOpen(true);
     } else {
       setIsShareOpen(true);
@@ -326,6 +330,7 @@ export const App: React.FC = () => {
             onUpdateSettings={(newSet) => setSettings((prev) => ({ ...prev, ...newSet }))}
             onRestoreDefaultDenominations={handleRestoreDefaultDenominations}
             onClearAllData={handleClearAllData}
+            onOpenShareApp={() => setIsShareAppModalOpen(true)}
           />
         )}
       </main>
@@ -357,7 +362,6 @@ export const App: React.FC = () => {
         onSelect={handleDateTimePromptSelect}
         onClose={() => {
           setIsDateTimePromptOpen(false);
-          // If closed without selection, default to false and open share sheet
           if (settings.includeDateTimeInShare === null) {
             setSettings((prev) => ({ ...prev, includeDateTimeInShare: false }));
           }
@@ -379,6 +383,13 @@ export const App: React.FC = () => {
           setIsShareOpen(false);
           setIsDateTimePromptOpen(true);
         }}
+      />
+
+      {/* Share SumNote App Modal (Section 17: Native APK Sharing) */}
+      <ShareAppModal
+        isOpen={isShareAppModalOpen}
+        onClose={() => setIsShareAppModalOpen(false)}
+        onShowToast={showToast}
       />
     </div>
   );
