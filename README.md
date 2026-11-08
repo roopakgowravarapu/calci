@@ -51,7 +51,12 @@
 - Integrated financial calculator with Addition, Subtraction, Multiplication, Division, Percentage, Decimal, Negate (±), Backspace, and Clear.
 - Styled consistently with SumNote's typography and color system.
 
-### 6. Design System & Theme
+### 6. Share SumNote App (Native APK Sharing)
+- Directly share the installed `.apk` file with friends via WhatsApp, Telegram, Bluetooth, Quick Share, or Gmail.
+- Implemented natively via `ApkSharePlugin.java`, `PackageManager`, and `FileProvider` with MIME type `application/vnd.android.package-archive`.
+- Provides a clean fallback to download the universal APK directly or share the GitHub Releases link.
+
+### 7. Design System & Theme
 - **Color Palette**:
   - Deep Navy: `#172033`
   - Teal: `#087F8C`
