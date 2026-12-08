@@ -62,17 +62,15 @@ public class ApkSharePlugin extends Plugin {
             Context context = getContext();
             PackageManager pm = context.getPackageManager();
 
-            // Detect WhatsApp or WhatsApp Business
+            // Detect WhatsApp or WhatsApp Business (requires <queries> in AndroidManifest on API 30+)
             String whatsappPkg = null;
-            try {
-                pm.getPackageInfo("com.whatsapp", PackageManager.GET_ACTIVITIES);
-                whatsappPkg = "com.whatsapp";
-            } catch (PackageManager.NameNotFoundException e1) {
+            for (String candidate : new String[]{"com.whatsapp", "com.whatsapp.w4b"}) {
                 try {
-                    pm.getPackageInfo("com.whatsapp.w4b", PackageManager.GET_ACTIVITIES);
-                    whatsappPkg = "com.whatsapp.w4b";
-                } catch (PackageManager.NameNotFoundException e2) {
-                    whatsappPkg = null;
+                    pm.getPackageInfo(candidate, 0);
+                    whatsappPkg = candidate;
+                    break;
+                } catch (PackageManager.NameNotFoundException ignored) {
+                    // Try next package
                 }
             }
 

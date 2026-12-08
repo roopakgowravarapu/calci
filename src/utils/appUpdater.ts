@@ -1,0 +1,158 @@
+import { registerPlugin, Capacitor, PluginListenerHandle } from '@capacitor/core';
+
+export interface InstalledVersionInfo {
+  versionName: string;
+  versionCode: number;
+}
+
+export interface UpdateProgressEvent {
+  progress: number;
+  downloadedBytes: number;
+  totalBytes: number;
+}
+
+interface AppUpdatePluginInterface {
+  getInstalledVersion(): Promise<InstalledVersionInfo>;
+  downloadAndInstallApk(options: { url: string }): Promise<void>;
+  addListener(
+    eventName: 'updateProgress',
+    listenerFunc: (event: UpdateProgressEvent) => void
+  ): Promise<PluginListenerHandle>;
+}
+
+const NativeAppUpdate = registerPlugin<AppUpdatePluginInterface>('AppUpdate');
+
+export const DEFAULT_GITHUB_REPO = 'roopakgowravarapu/calci';
+export const FALLBACK_APP_VERSION = '1.1.0';
+const REPO_STORAGE_KEY = 'sumnote_update_repo';
+
+export function getUpdateRepo(): string {
+  try {
+    const saved = localStorage.getItem(REPO_STORAGE_KEY);
+    if (saved && saved.trim().includes('/')) {
+      return saved.trim();
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_GITHUB_REPO;
+}
+
+export function setUpdateRepo(repo: string): void {
+  try {
+    const cleaned = repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '');
+    if (cleaned.includes('/')) {
+      localStorage.setItem(REPO_STORAGE_KEY, cleaned);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function getCurrentAppVersion(): Promise<InstalledVersionInfo> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      return await NativeAppUpdate.getInstalledVersion();
+    } catch {
+      return { versionName: FALLBACK_APP_VERSION, versionCode: 1 };
+    }
+  }
+  return { versionName: FALLBACK_APP_VERSION, versionCode: 1 };
+}
+
+/**
+ * Compares two version strings like "1.0", "v1.0.2", "1.1.0".
+ * Returns > 0 if a > b, < 0 if a < b, 0 if equal.
+ */
+export function compareVersions(a: string, b: string): number {
+  const cleanA = a.replace(/^v/i, '').split(/[-+]/)[0].split('.').map((n) => parseInt(n, 10) || 0);
+  const cleanB = b.replace(/^v/i, '').split(/[-+]/)[0].split('.').map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(cleanA.length, cleanB.length);
+
+  for (let i = 0; i < len; i++) {
+    const numA = cleanA[i] ?? 0;
+    const numB = cleanB[i] ?? 0;
+    if (numA > numB) return 1;
+    if (numA < numB) return -1;
+  }
+  return 0;
+}
+
+export interface UpdateCheckResult {
+  updateAvailable: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  releaseName: string;
+  releaseNotes: string;
+  downloadUrl: string | null;
+  assetSizeBytes: number | null;
+  releasePageUrl: string;
+}
+
+export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
+  const { versionName: currentVersion } = await getCurrentAppVersion();
+  const repo = getUpdateRepo();
+  const apiUrl = `https://api.github.com/repos/${repo}/releases/latest`;
+
+  const response = await fetch(apiUrl, {
+    headers: {
+      Accept: 'application/vnd.github.v3+json',
+    },
+  });
+
+  if (!response.ok) {
+    if (response.status === 404) {
+      throw new Error(`No published releases found for "${repo}".`);
+    }
+    throw new Error(`Update check failed (HTTP ${response.status}).`);
+  }
+
+  const data = await response.json();
+  const tagName: string = data.tag_name || data.name || currentVersion;
+  const latestVersion = tagName.replace(/^v/i, '');
+  const assets: Array<{ name: string; browser_download_url: string; size: number }> =
+    Array.isArray(data.assets) ? data.assets : [];
+
+  const apkAsset =
+    assets.find((a) => a.name.toLowerCase().endsWith('.apk')) || null;
+
+  return {
+    updateAvailable: compareVersions(latestVersion, currentVersion) > 0,
+    currentVersion,
+    latestVersion,
+    releaseName: data.name || `SumNote v${latestVersion}`,
+    releaseNotes: (data.body || '').trim(),
+    downloadUrl: apkAsset ? apkAsset.browser_download_url : null,
+    assetSizeBytes: apkAsset ? apkAsset.size : null,
+    releasePageUrl: data.html_url || `https://github.com/${repo}/releases/latest`,
+  };
+}
+
+export async function downloadAndInstallAppUpdate(
+  downloadUrl: string,
+  onProgress?: (progress: UpdateProgressEvent) => void
+): Promise<void> {
+  if (!Capacitor.isNativePlatform()) {
+    window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+    return;
+  }
+
+  let listener: PluginListenerHandle | null = null;
+  if (onProgress) {
+    listener = await NativeAppUpdate.addListener('updateProgress', onProgress);
+  }
+
+  try {
+    await NativeAppUpdate.downloadAndInstallApk({ url: downloadUrl });
+  } finally {
+    if (listener) {
+      await listener.remove().catch(() => {});
+    }
+  }
+}
+
+export function formatBytes(bytes: number | null): string {
+  if (!bytes || bytes <= 0) return '';
+  const mb = bytes / (1024 * 1024);
+  return `${mb.toFixed(2)} MB`;
+}

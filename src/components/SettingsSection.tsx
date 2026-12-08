@@ -1,5 +1,5 @@
 import React from 'react';
-import { Moon, Sun, RotateCcw, Trash2, Calendar, ShieldCheck, Smartphone, Share2, FileCheck2, MessageCircle } from 'lucide-react';
+import { Moon, Sun, RotateCcw, Trash2, Calendar, ShieldCheck, Smartphone, Share2, FileCheck2, RefreshCw } from 'lucide-react';
 import { AppSettings } from '../types';
 
 interface SettingsSectionProps {
@@ -8,6 +8,7 @@ interface SettingsSectionProps {
   onRestoreDefaultDenominations: () => void;
   onClearAllData: () => void;
   onOpenShareApp: () => void;
+  onOpenCheckUpdate: () => void;
 }
 
 export const SettingsSection: React.FC<SettingsSectionProps> = ({
@@ -16,6 +17,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   onRestoreDefaultDenominations,
   onClearAllData,
   onOpenShareApp,
+  onOpenCheckUpdate,
 }) => {
   return (
     <div className="max-w-md mx-auto w-full px-3 sm:px-4 pt-3 pb-24 space-y-3.5 min-h-[calc(100vh-3.5rem-3.5rem)]">
@@ -255,18 +257,27 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
               ₹
             </div>
             <div>
-              <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.0.2</h4>
+              <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.1.0</h4>
               <p className="text-[10px] text-teal font-medium">Premium Cash Utility (INR Only)</p>
             </div>
           </div>
 
-          <button
-            onClick={onOpenShareApp}
-            className="flex items-center gap-1 text-[11px] font-bold text-teal hover:underline"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>Share APK</span>
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={onOpenCheckUpdate}
+              className="flex items-center gap-1 text-[11px] font-bold text-teal hover:underline"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Check Updates</span>
+            </button>
+            <button
+              onClick={onOpenShareApp}
+              className="flex items-center gap-1 text-[11px] font-bold text-teal hover:underline"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Share APK</span>
+            </button>
+          </div>
         </div>
 
         <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-relaxed">

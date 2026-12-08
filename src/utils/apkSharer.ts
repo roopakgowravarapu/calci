@@ -9,7 +9,7 @@ interface ApkSharePluginInterface {
 const NativeApkShare = registerPlugin<ApkSharePluginInterface>('ApkShare');
 
 export const GITHUB_RELEASES_URL =
-  'https://github.com/roopa/SumNote/releases/latest';
+  'https://github.com/roopakgowravarapu/calci/releases/latest';
 
 export interface ShareApkResult {
   success: boolean;

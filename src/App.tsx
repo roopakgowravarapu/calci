@@ -16,6 +16,7 @@ import { AddDenominationModal } from './components/AddDenominationModal';
 import { ShareSheet } from './components/ShareSheet';
 import { SaveNoteDialog } from './components/SaveNoteDialog';
 import { ShareAppModal } from './components/ShareAppModal';
+import { UpdateModal } from './components/UpdateModal';
 import { Toast, ToastMessage } from './components/Toast';
 
 export const App: React.FC = () => {
@@ -36,6 +37,7 @@ export const App: React.FC = () => {
   const [isShareOpen, setIsShareOpen] = useState<boolean>(false);
   const [isSaveNoteDialogOpen, setIsSaveNoteDialogOpen] = useState<boolean>(false);
   const [isShareAppModalOpen, setIsShareAppModalOpen] = useState<boolean>(false);
+  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState<boolean>(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Apply Theme & Native Status Bar
@@ -88,7 +90,9 @@ export const App: React.FC = () => {
     if (!Capacitor.isNativePlatform()) return;
 
     const backListener = CapApp.addListener('backButton', () => {
-      if (isShareAppModalOpen) {
+      if (isUpdateModalOpen) {
+        setIsUpdateModalOpen(false);
+      } else if (isShareAppModalOpen) {
         setIsShareAppModalOpen(false);
       } else if (isSaveNoteDialogOpen) {
         setIsSaveNoteDialogOpen(false);
@@ -109,6 +113,7 @@ export const App: React.FC = () => {
       backListener.then((sub) => sub.remove()).catch(() => {});
     };
   }, [
+    isUpdateModalOpen,
     isShareAppModalOpen,
     isSaveNoteDialogOpen,
     isAddModalOpen,
@@ -336,6 +341,7 @@ export const App: React.FC = () => {
             onRestoreDefaultDenominations={handleRestoreDefaultDenominations}
             onClearAllData={handleClearAllData}
             onOpenShareApp={() => setIsShareAppModalOpen(true)}
+            onOpenCheckUpdate={() => setIsUpdateModalOpen(true)}
           />
         )}
       </main>
@@ -388,6 +394,13 @@ export const App: React.FC = () => {
       <ShareAppModal
         isOpen={isShareAppModalOpen}
         onClose={() => setIsShareAppModalOpen(false)}
+        onShowToast={showToast}
+      />
+
+      {/* In-App Update Modal */}
+      <UpdateModal
+        isOpen={isUpdateModalOpen}
+        onClose={() => setIsUpdateModalOpen(false)}
         onShowToast={showToast}
       />
     </div>
