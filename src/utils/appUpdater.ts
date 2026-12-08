@@ -29,7 +29,7 @@ interface AppUpdatePluginInterface {
 const NativeAppUpdate = registerPlugin<AppUpdatePluginInterface>('AppUpdate');
 
 export const DEFAULT_GITHUB_REPO = 'roopakgowravarapu/calci';
-export const FALLBACK_APP_VERSION = '1.2.2';
+export const FALLBACK_APP_VERSION = '1.2.3';
 const REPO_STORAGE_KEY = 'sumnote_update_repo';
 
 export function getUpdateRepo(): string {
