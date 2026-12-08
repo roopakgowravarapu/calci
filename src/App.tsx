@@ -18,6 +18,7 @@ import { SaveNoteDialog } from './components/SaveNoteDialog';
 import { ShareAppModal } from './components/ShareAppModal';
 import { UpdateModal } from './components/UpdateModal';
 import { Toast, ToastMessage } from './components/Toast';
+import { checkAndNotifyForUpdate } from './utils/appUpdater';
 
 export const App: React.FC = () => {
   // App State
@@ -72,6 +73,19 @@ export const App: React.FC = () => {
   useEffect(() => {
     storage.setDenominations(denominations);
   }, [denominations]);
+
+  // Background check for app updates on startup (sends Android notification if update available)
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const timer = setTimeout(() => {
+      checkAndNotifyForUpdate().then((res) => {
+        if (res?.updateAvailable) {
+          showToast('info', `Update v${res.latestVersion} available in Settings`);
+        }
+      });
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [showToast]);
 
   useEffect(() => {
     storage.setQuantities(quantities);

@@ -136,10 +136,10 @@ export function generateTextSummary(
   noteText?: string | null,
   date: Date = new Date()
 ): string {
-  const separator = '━━━━━━━━━━━━━━━━━━━━━━━━━━━━';
+  const separator = '━━━━━━━━━━━━━━━━━━━━';
   const filtered = items.filter((i) => i.quantity > 0);
 
-  const lines: string[] = ['CASH SUMMARY', ''];
+  const lines: string[] = ['*CASH SUMMARY*', ''];
 
   if (includeDateTime) {
     lines.push(`Date: ${formatSummaryDateTime(date)}`);
@@ -152,7 +152,7 @@ export function generateTextSummary(
   if (filtered.length === 0) {
     lines.push('No cash entered.');
   } else {
-    // Fixed-width column alignment for denominations, multiplication signs, quantities, equals signs, and amounts
+    // Fixed-width column alignment inside monospace block for WhatsApp & messaging apps
     const formattedRows = filtered.map((i) => ({
       denomStr: `₹${formatNumberOnly(i.denomination)}`,
       qtyStr: formatNumberOnly(i.quantity),
@@ -162,11 +162,13 @@ export function generateTextSummary(
     const maxDenomLen = Math.max(...formattedRows.map((r) => r.denomStr.length));
     const maxQtyLen = Math.max(...formattedRows.map((r) => r.qtyStr.length));
 
+    lines.push('```');
     formattedRows.forEach((r) => {
       const paddedDenom = r.denomStr.padEnd(maxDenomLen, ' ');
       const paddedQty = r.qtyStr.padEnd(maxQtyLen, ' ');
       lines.push(`${paddedDenom}  ×  ${paddedQty}  =  ${r.amountStr}`);
     });
+    lines.push('```');
   }
 
   lines.push('');
@@ -182,7 +184,7 @@ export function generateTextSummary(
   lines.push('');
   lines.push(`Total Notes: ${formatNumberOnly(totalNotes)}`);
   lines.push('');
-  lines.push(`GRAND TOTAL: ₹${formatNumberOnly(grandTotal)}`);
+  lines.push(`*GRAND TOTAL: ₹${formatNumberOnly(grandTotal)}*`);
   lines.push('');
   lines.push(separator);
 

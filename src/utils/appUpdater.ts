@@ -14,6 +14,12 @@ export interface UpdateProgressEvent {
 interface AppUpdatePluginInterface {
   getInstalledVersion(): Promise<InstalledVersionInfo>;
   downloadAndInstallApk(options: { url: string }): Promise<void>;
+  requestNotificationPermission(): Promise<void>;
+  showUpdateNotification(options: {
+    version: string;
+    title?: string;
+    body?: string;
+  }): Promise<void>;
   addListener(
     eventName: 'updateProgress',
     listenerFunc: (event: UpdateProgressEvent) => void
@@ -23,7 +29,7 @@ interface AppUpdatePluginInterface {
 const NativeAppUpdate = registerPlugin<AppUpdatePluginInterface>('AppUpdate');
 
 export const DEFAULT_GITHUB_REPO = 'roopakgowravarapu/calci';
-export const FALLBACK_APP_VERSION = '1.1.0';
+export const FALLBACK_APP_VERSION = '1.2.0';
 const REPO_STORAGE_KEY = 'sumnote_update_repo';
 
 export function getUpdateRepo(): string {
@@ -155,4 +161,32 @@ export function formatBytes(bytes: number | null): string {
   if (!bytes || bytes <= 0) return '';
   const mb = bytes / (1024 * 1024);
   return `${mb.toFixed(2)} MB`;
+}
+
+const NOTIFIED_VERSION_KEY = 'sumnote_notified_version';
+
+export async function checkAndNotifyForUpdate(): Promise<UpdateCheckResult | null> {
+  if (!Capacitor.isNativePlatform()) {
+    return null;
+  }
+
+  try {
+    await NativeAppUpdate.requestNotificationPermission();
+    const res = await checkForAppUpdate();
+    if (res.updateAvailable) {
+      const lastNotified = localStorage.getItem(NOTIFIED_VERSION_KEY);
+      if (lastNotified !== res.latestVersion) {
+        await NativeAppUpdate.showUpdateNotification({
+          version: res.latestVersion,
+          title: `SumNote v${res.latestVersion} Available`,
+          body: 'A new update is ready. Tap to open SumNote and install.',
+        });
+        localStorage.setItem(NOTIFIED_VERSION_KEY, res.latestVersion);
+      }
+    }
+    return res;
+  } catch {
+    // Silent background check; ignore offline errors
+    return null;
+  }
 }

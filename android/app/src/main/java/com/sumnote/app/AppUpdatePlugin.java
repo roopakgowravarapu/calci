@@ -1,9 +1,19 @@
 package com.sumnote.app;
 
+import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
+import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -19,6 +29,10 @@ import java.net.URL;
 
 @CapacitorPlugin(name = "AppUpdate")
 public class AppUpdatePlugin extends Plugin {
+
+    private static final String UPDATE_CHANNEL_ID = "sumnote_updates";
+    private static final int UPDATE_NOTIFICATION_ID = 1001;
+    private static final int REQ_POST_NOTIFICATIONS = 2001;
 
     @PluginMethod
     public void getInstalledVersion(PluginCall call) {
@@ -143,5 +157,87 @@ public class AppUpdatePlugin extends Plugin {
                 }
             }
         }).start();
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            Context context = getContext();
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(
+                    getActivity(),
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    REQ_POST_NOTIFICATIONS
+                );
+            }
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void showUpdateNotification(PluginCall call) {
+        String version = call.getString("version", "");
+        String title = call.getString("title", "SumNote Update Available");
+        String body = call.getString(
+            "body",
+            version != null && !version.isEmpty()
+                ? "Version v" + version + " is ready. Tap to open SumNote and update."
+                : "A new version of SumNote is available. Tap to update."
+        );
+
+        try {
+            Context context = getContext();
+
+            if (Build.VERSION.SDK_INT >= 33) {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    call.resolve();
+                    return;
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationManager manager = context.getSystemService(NotificationManager.class);
+                if (manager != null) {
+                    NotificationChannel channel = new NotificationChannel(
+                        UPDATE_CHANNEL_ID,
+                        "App Updates",
+                        NotificationManager.IMPORTANCE_DEFAULT
+                    );
+                    channel.setDescription("Notifications when a new version of SumNote is available");
+                    manager.createNotificationChannel(channel);
+                }
+            }
+
+            Intent openIntent = new Intent(context, MainActivity.class);
+            openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            openIntent.putExtra("open_update", true);
+
+            int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+            }
+            PendingIntent pendingIntent = PendingIntent.getActivity(
+                context,
+                UPDATE_NOTIFICATION_ID,
+                openIntent,
+                pendingFlags
+            );
+
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
+                .setSmallIcon(context.getApplicationInfo().icon)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent);
+
+            NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, builder.build());
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Failed to show update notification: " + e.getMessage(), e);
+        }
     }
 }
