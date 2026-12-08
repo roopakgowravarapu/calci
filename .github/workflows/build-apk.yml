@@ -45,36 +45,50 @@ jobs:
       - name: Grant Execute Permission to Gradle Wrapper
         run: chmod +x android/gradlew
 
-      - name: Build Release APK
-        working-directory: android
-        run: ./gradlew assembleRelease --stacktrace
-
-      - name: Copy and Rename APKs
+      - name: Decode Release Keystore (if configured)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          mkdir -p build-output
-          VERSION_TAG="${GITHUB_REF_NAME:-latest}"
-          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
-            cp android/app/build/outputs/apk/release/app-release.apk "build-output/SumNote-${VERSION_TAG}.apk"
-            echo "Release APK copied to build-output/SumNote-${VERSION_TAG}.apk"
-          elif [ -f android/app/build/outputs/apk/release/app-release-unsigned.apk ]; then
-            cp android/app/build/outputs/apk/release/app-release-unsigned.apk "build-output/SumNote-${VERSION_TAG}.apk"
-          elif [ -f android/app/build/outputs/apk/debug/app-debug.apk ]; then
-            cp android/app/build/outputs/apk/debug/app-debug.apk "build-output/SumNote-${VERSION_TAG}.apk"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/sumnote-release.keystore
+            echo "SUMNOTE_KEYSTORE_PATH=sumnote-release.keystore" >> $GITHUB_ENV
           fi
 
-      - name: Upload Debug APK Artifact
+      - name: Build Release APK
+        working-directory: android
+        env:
+          SUMNOTE_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SUMNOTE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SUMNOTE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Resolve Version & Copy APK
+        run: |
+          mkdir -p build-output
+          APP_VER=$(grep -E 'versionName\s+"' android/app/build.gradle | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG_NAME="v${APP_VER}"
+          echo "RELEASE_TAG=${TAG_NAME}" >> $GITHUB_ENV
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "build-output/SumNote-${TAG_NAME}.apk"
+            echo "Release APK copied to build-output/SumNote-${TAG_NAME}.apk"
+          elif [ -f android/app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release-unsigned.apk "build-output/SumNote-${TAG_NAME}.apk"
+          fi
+
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: SumNote-Android-APK
           path: build-output/*.apk
           retention-days: 30
 
-      - name: Create GitHub Release on Tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish GitHub Release
+        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: SumNote Release ${{ env.RELEASE_TAG }}
           files: build-output/*.apk
-          name: SumNote Release ${{ github.ref_name }}
           draft: false
           prerelease: false
           generate_release_notes: true

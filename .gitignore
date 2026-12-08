@@ -33,4 +33,7 @@ android/*.iml
 android/app/*.iml
 build-output/
 *.apk
+*.keystore
+*.jks
+keystore.properties
 
