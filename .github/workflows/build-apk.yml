@@ -33,9 +33,6 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install NPM Dependencies
         run: npm ci
 
@@ -48,13 +45,9 @@ jobs:
       - name: Grant Execute Permission to Gradle Wrapper
         run: chmod +x android/gradlew
 
-      - name: Build Debug APK
+      - name: Build Release APK
         working-directory: android
-        run: ./gradlew assembleDebug --stacktrace
-
-      - name: Build Release APK (Unsigned)
-        working-directory: android
-        run: ./gradlew assembleRelease --stacktrace || true
+        run: ./gradlew assembleRelease --stacktrace
 
       - name: Copy and Rename APKs
         run: |
