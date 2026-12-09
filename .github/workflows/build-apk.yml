@@ -3,10 +3,16 @@ name: Build & Package SumNote Android APK
 on:
   push:
     branches: [ "main", "master" ]
+    paths-ignore:
+      - 'maintenance.json'
+      - 'scripts/maintenance.mjs'
     tags:
       - 'v*'
   pull_request:
     branches: [ "main", "master" ]
+    paths-ignore:
+      - 'maintenance.json'
+      - 'scripts/maintenance.mjs'
   workflow_dispatch:
 
 permissions:
