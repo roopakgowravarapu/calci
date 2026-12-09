@@ -1,6 +1,6 @@
 {
   "enabled": true,
   "title": "Scheduled Maintenance",
-  "message": "SumNote is currently undergoing maintenance. Please check back shortly.",
-  "returnAt": null
+  "message": "Check the timer Below to see the live updates \n#SumNote",
+  "returnAt": 1796829236283
 }
