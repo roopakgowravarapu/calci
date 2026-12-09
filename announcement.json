@@ -1,9 +1,9 @@
 {
-  "id": "ann_1796831838191",
+  "id": "ann_1796831873177",
   "enabled": true,
   "heading": "Important Announcement",
   "subheading": "Latest update from SumNote",
   "body": "",
-  "displayMode": "always",
-  "customIntervalMinutes": 60
+  "displayMode": "custom",
+  "customIntervalMinutes": 1
 }
