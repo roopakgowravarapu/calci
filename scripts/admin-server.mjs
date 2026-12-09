@@ -8,6 +8,14 @@ const ANNOUNCEMENT_FILE = path.resolve('announcement.json');
 const PACKAGE_FILE = path.resolve('package.json');
 
 const DEFAULT_STYLES = {
+  tag: {
+    fontSize: 10,
+    fontFamily: 'sans',
+    fontWeight: '700',
+    fontStyle: 'normal',
+    color: '#087F8C',
+    textAlign: 'left',
+  },
   heading: {
     fontSize: 18,
     fontFamily: 'sans',
@@ -40,6 +48,7 @@ function readAnnouncement() {
     return {
       id: data.id || 'ann_initial',
       enabled: Boolean(data.enabled),
+      tag: typeof data.tag === 'string' ? data.tag : 'Announcement',
       heading: data.heading || '',
       subheading: data.subheading || '',
       body: data.body || '',
@@ -50,10 +59,8 @@ function readAnnouncement() {
           ? data.customIntervalMinutes
           : 60,
       allowDismiss: data.allowDismiss !== false,
-      position:
-        data.position === 'top' || data.position === 'bottom' ? data.position : 'center',
-      links: Array.isArray(data.links) ? data.links : [],
       styles: {
+        tag: { ...DEFAULT_STYLES.tag, ...(data.styles?.tag || {}) },
         heading: { ...DEFAULT_STYLES.heading, ...(data.styles?.heading || {}) },
         subheading: { ...DEFAULT_STYLES.subheading, ...(data.styles?.subheading || {}) },
         body: { ...DEFAULT_STYLES.body, ...(data.styles?.body || {}) },
@@ -63,14 +70,13 @@ function readAnnouncement() {
     return {
       id: 'ann_initial',
       enabled: false,
+      tag: 'Announcement',
       heading: 'Important Announcement',
       subheading: 'Latest update from SumNote',
       body: '',
       displayMode: 'always',
       customIntervalMinutes: 60,
       allowDismiss: true,
-      position: 'center',
-      links: [],
       styles: DEFAULT_STYLES,
     };
   }
@@ -139,23 +145,19 @@ function renderHtml() {
     }
     input:focus, textarea:focus, select:focus { border-color: var(--teal); }
     input:disabled, textarea:disabled, select:disabled { background: #F1F5F9; color: #64748B; cursor: not-allowed; }
-    .style-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+    .style-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
     .style-bar select, .style-bar input[type="number"] { width: auto; margin-bottom: 0; padding: 5px 7px; font-size: 11px; }
     .style-bar input[type="number"] { width: 58px; }
     .style-bar input[type="color"] { width: 32px; height: 28px; padding: 1px; border: 1px solid #CBD5E1; border-radius: 4px; background: #fff; cursor: pointer; }
     .mini-btn {
-      padding: 5px 9px; border: 1px solid #CBD5E1; border-radius: 5px; background: #F8FAFC;
+      padding: 6px 10px; border: 1px solid #CBD5E1; border-radius: 5px; background: #F8FAFC;
       font-size: 11px; font-weight: 700; color: var(--navy); cursor: pointer;
     }
     .mini-btn.active { background: var(--teal); color: #fff; border-color: var(--teal); }
     .mini-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .link-item {
-      display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--border);
-      border-radius: 6px; background: #fff; margin-bottom: 6px; font-size: 12px;
-    }
-    .link-item span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .link-add-row { display: flex; gap: 6px; align-items: center; }
     .link-add-row input { margin-bottom: 0; }
+    .hint { font-size: 11px; color: #64748B; margin: 0 0 8px; }
     .check-row {
       display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--navy);
       cursor: pointer; user-select: none; margin-top: 4px;
@@ -180,27 +182,20 @@ function renderHtml() {
     .preview-label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: #475569; margin: 0 0 10px; }
     .phone-frame {
       background: rgba(15, 23, 42, 0.55); border-radius: 12px; min-height: 430px; padding: 14px;
-      display: flex; justify-content: center;
+      display: flex; align-items: center; justify-content: center;
     }
-    .phone-frame.pos-top { align-items: flex-start; }
-    .phone-frame.pos-center { align-items: center; }
-    .phone-frame.pos-bottom { align-items: flex-end; }
     .phone-card {
       width: 100%; background: #fff; border: 1px solid #E8EAED; border-radius: 8px; overflow: hidden;
       box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
     }
     .phone-card-bar { height: 4px; background: var(--teal); }
     .phone-card-body { padding: 16px; }
-    .phone-head-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-    .phone-tag { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.7px; color: var(--teal); }
+    .phone-head-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+    .phone-tag { flex: 1; text-transform: uppercase; letter-spacing: 0.7px; word-break: break-word; }
     .phone-x { font-size: 13px; color: #94A3B8; font-weight: 700; }
     .phone-text-block { margin: 0 0 6px; word-break: break-word; white-space: pre-wrap; }
     .phone-divider { border-top: 1px solid #E8EAED; padding-top: 10px; margin-top: 8px; }
-    .phone-link {
-      display: flex; justify-content: space-between; align-items: center; padding: 7px 10px;
-      border: 1px solid #CBD5E1; border-radius: 6px; background: var(--warm); color: var(--teal);
-      font-size: 11px; font-weight: 700; margin-top: 6px; text-decoration: none;
-    }
+    .inline-link { color: var(--teal); text-decoration: underline; font-weight: 600; }
     .phone-ok {
       margin-top: 12px; width: 100%; padding: 9px; border: none; border-radius: 6px;
       background: var(--teal); color: #fff; font-size: 12px; font-weight: 700;
@@ -217,7 +212,7 @@ function renderHtml() {
     <div class="topbar">
       <div>
         <h1>SumNote Admin Portal</h1>
-        <p>Live Announcements, Custom Styling &amp; App Controls</p>
+        <p>Live Announcements, Inline Links &amp; Typography Controls</p>
       </div>
       <span id="stateBadge" class="badge off">LOADING...</span>
     </div>
@@ -230,11 +225,38 @@ function renderHtml() {
     <div class="main-card">
       <div id="tabAnn" class="grid">
         <div>
-          <!-- Heading -->
+          <!-- 1. Announcement Label / Tag -->
           <div class="section-box">
-            <p class="section-title">1. Heading</p>
-            <input id="heading" type="text" placeholder="e.g. Important Notice" oninput="updatePreview()" />
-            <div class="style-bar" data-part="heading">
+            <p class="section-title">1. Top Label (e.g. Announcement)</p>
+            <input id="tag" type="text" placeholder="Announcement" onfocus="setActiveField('tag')" onselect="syncSelection()" oninput="updatePreview()" />
+            <div class="style-bar">
+              <input type="number" id="tSize" min="9" max="28" value="10" title="Font Size (px)" onchange="updatePreview()" />
+              <select id="tFont" onchange="updatePreview()">
+                <option value="sans">Sans</option>
+                <option value="serif">Serif</option>
+                <option value="mono">Mono</option>
+              </select>
+              <select id="tWeight" onchange="updatePreview()">
+                <option value="400">Regular</option>
+                <option value="600">SemiBold</option>
+                <option value="700" selected>Bold</option>
+                <option value="800">ExtraBold</option>
+              </select>
+              <button type="button" class="mini-btn" id="tItalic" onclick="toggleItalic('tItalic')">I</button>
+              <input type="color" id="tColor" value="#087F8C" oninput="updatePreview()" />
+              <select id="tAlign" onchange="updatePreview()">
+                <option value="left">Left</option>
+                <option value="center">Middle</option>
+                <option value="right">Right</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 2. Heading -->
+          <div class="section-box">
+            <p class="section-title">2. Heading</p>
+            <input id="heading" type="text" placeholder="e.g. Important Notice" onfocus="setActiveField('heading')" onselect="syncSelection()" oninput="updatePreview()" />
+            <div class="style-bar">
               <input type="number" id="hSize" min="10" max="36" value="18" title="Font Size (px)" onchange="updatePreview()" />
               <select id="hFont" onchange="updatePreview()">
                 <option value="sans">Sans</option>
@@ -257,11 +279,11 @@ function renderHtml() {
             </div>
           </div>
 
-          <!-- Subheading -->
+          <!-- 3. Subheading -->
           <div class="section-box">
-            <p class="section-title">2. Subheading</p>
-            <input id="subheading" type="text" placeholder="e.g. Please read before continuing" oninput="updatePreview()" />
-            <div class="style-bar" data-part="subheading">
+            <p class="section-title">3. Subheading</p>
+            <input id="subheading" type="text" placeholder="e.g. Please read before continuing" onfocus="setActiveField('subheading')" onselect="syncSelection()" oninput="updatePreview()" />
+            <div class="style-bar">
               <input type="number" id="sSize" min="10" max="30" value="13" title="Font Size (px)" onchange="updatePreview()" />
               <select id="sFont" onchange="updatePreview()">
                 <option value="sans">Sans</option>
@@ -284,11 +306,11 @@ function renderHtml() {
             </div>
           </div>
 
-          <!-- Message Body -->
+          <!-- 4. Message Body -->
           <div class="section-box">
-            <p class="section-title">3. Message (Optional)</p>
-            <textarea id="body" rows="3" placeholder="Write announcement details..." oninput="updatePreview()"></textarea>
-            <div class="style-bar" data-part="body">
+            <p class="section-title">4. Message</p>
+            <textarea id="body" rows="4" placeholder="Write your message here. Select any word or place cursor, then use Insert Inline Link below (e.g. For details, [Click here](https://example.com) now)." onfocus="setActiveField('body')" onselect="syncSelection()" oninput="updatePreview()"></textarea>
+            <div class="style-bar">
               <input type="number" id="bSize" min="10" max="28" value="13" title="Font Size (px)" onchange="updatePreview()" />
               <select id="bFont" onchange="updatePreview()">
                 <option value="sans">Sans</option>
@@ -311,27 +333,20 @@ function renderHtml() {
             </div>
           </div>
 
-          <!-- Named Links -->
+          <!-- 5. Insert Inline Link -->
           <div class="section-box">
-            <p class="section-title">4. Named Links</p>
-            <div id="linksList"></div>
+            <p class="section-title">5. Insert Inline Link Inside Text</p>
+            <p class="hint">Click or select words in Heading, Subheading, or Message, then insert a link (e.g. "Click here") right in the middle of your text.</p>
             <div class="link-add-row">
-              <input id="newLinkLabel" type="text" placeholder="Link Name (e.g. Open Website)" />
+              <input id="newLinkLabel" type="text" placeholder="Link Text (e.g. Click here)" />
               <input id="newLinkUrl" type="url" placeholder="https://example.com" />
-              <button type="button" class="mini-btn" id="addLinkBtn" onclick="addLink()">+ Add</button>
+              <button type="button" class="mini-btn" id="insertLinkBtn" onclick="insertInlineLink()">Insert Link</button>
             </div>
           </div>
 
-          <!-- Position, Frequency & Lock -->
+          <!-- 6. Display Rules & Access -->
           <div class="section-box">
-            <p class="section-title">5. Position, Display Rules &amp; Access</p>
-            <label class="field" for="position">Screen Position</label>
-            <select id="position" onchange="updatePreview()">
-              <option value="top">Top</option>
-              <option value="center" selected>Middle (Center)</option>
-              <option value="bottom">Bottom</option>
-            </select>
-
+            <p class="section-title">6. Display Rules &amp; Access</p>
             <label class="field" for="displayMode">When to Show</label>
             <select id="displayMode" onchange="onModeChange()">
               <option value="always">Every time user opens the app</option>
@@ -370,18 +385,17 @@ function renderHtml() {
         <!-- Live Phone Preview -->
         <div class="preview-wrap">
           <p class="preview-label">Live Phone Preview</p>
-          <div id="phoneFrame" class="phone-frame pos-center">
+          <div class="phone-frame">
             <div class="phone-card">
               <div class="phone-card-bar"></div>
               <div class="phone-card-body">
                 <div class="phone-head-row">
-                  <span class="phone-tag">Announcement</span>
+                  <div id="prevTag" class="phone-tag"></div>
                   <span id="prevX" class="phone-x">&times;</span>
                 </div>
                 <div id="prevHeading" class="phone-text-block"></div>
                 <div id="prevSubheading" class="phone-text-block"></div>
                 <div id="prevBody" class="phone-text-block phone-divider"></div>
-                <div id="prevLinks"></div>
                 <button type="button" id="prevOkBtn" class="phone-ok">OK</button>
               </div>
             </div>
@@ -410,13 +424,51 @@ function renderHtml() {
   <script>
     let currentState = null;
     let isEditing = false;
-    let links = [];
+    let activeFieldId = 'body';
 
     function switchTab(tab) {
       document.getElementById('tabAnn').classList.toggle('hidden', tab !== 'ann');
       document.getElementById('tabInfo').classList.toggle('hidden', tab !== 'info');
       document.getElementById('tabAnnBtn').classList.toggle('active', tab === 'ann');
       document.getElementById('tabInfoBtn').classList.toggle('active', tab === 'info');
+    }
+
+    function setActiveField(id) {
+      activeFieldId = id;
+    }
+
+    function syncSelection() {
+      const el = document.getElementById(activeFieldId);
+      if (!el) return;
+      const start = el.selectionStart || 0;
+      const end = el.selectionEnd || 0;
+      if (end > start) {
+        document.getElementById('newLinkLabel').value = el.value.slice(start, end);
+      }
+    }
+
+    function insertInlineLink() {
+      const labelEl = document.getElementById('newLinkLabel');
+      const urlEl = document.getElementById('newLinkUrl');
+      const label = labelEl.value.trim();
+      const url = urlEl.value.trim();
+      if (!label || !/^https?:\\/\\//i.test(url)) {
+        showMsg('Enter Link Text (e.g. Click here) and a valid https:// or http:// URL.', false);
+        return;
+      }
+
+      const target = document.getElementById(activeFieldId) || document.getElementById('body');
+      const start = target.selectionStart ?? target.value.length;
+      const end = target.selectionEnd ?? target.value.length;
+      const mdLink = '[' + label + '](' + url + ')';
+      target.value = target.value.slice(0, start) + mdLink + target.value.slice(end);
+      target.focus();
+      const nextPos = start + mdLink.length;
+      target.setSelectionRange(nextPos, nextPos);
+
+      labelEl.value = '';
+      urlEl.value = '';
+      updatePreview();
     }
 
     function toggleItalic(id) {
@@ -440,48 +492,27 @@ function renderHtml() {
       return '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     }
 
-    function renderLinksEditor(locked) {
-      const box = document.getElementById('linksList');
-      box.innerHTML = '';
-      links.forEach((l, idx) => {
-        const div = document.createElement('div');
-        div.className = 'link-item';
-        const span = document.createElement('span');
-        span.textContent = l.label + ' (' + l.url + ')';
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'mini-btn';
-        btn.textContent = 'Remove';
-        btn.disabled = locked;
-        btn.onclick = () => {
-          links.splice(idx, 1);
-          renderLinksEditor(locked);
-          updatePreview();
-        };
-        div.appendChild(span);
-        div.appendChild(btn);
-        box.appendChild(div);
-      });
+    function escapeHtml(s) {
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
-    function addLink() {
-      const labelEl = document.getElementById('newLinkLabel');
-      const urlEl = document.getElementById('newLinkUrl');
-      const label = labelEl.value.trim();
-      const url = urlEl.value.trim();
-      if (!label || !/^https?:\\/\\//i.test(url)) {
-        showMsg('Enter a link name and a valid https:// or http:// URL.', false);
-        return;
-      }
-      links.push({ label, url });
-      labelEl.value = '';
-      urlEl.value = '';
-      renderLinksEditor(false);
-      updatePreview();
+    function renderInlineHtml(text) {
+      const escaped = escapeHtml(text || '');
+      return escaped.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/gi, function(_, lbl, url) {
+        return '<a class="inline-link" href="' + url + '" target="_blank" rel="noopener noreferrer">' + lbl + '</a>';
+      });
     }
 
     function readFormStyles() {
       return {
+        tag: {
+          fontSize: Number(document.getElementById('tSize').value) || 10,
+          fontFamily: document.getElementById('tFont').value,
+          fontWeight: document.getElementById('tWeight').value,
+          fontStyle: document.getElementById('tItalic').classList.contains('active') ? 'italic' : 'normal',
+          color: document.getElementById('tColor').value,
+          textAlign: document.getElementById('tAlign').value,
+        },
         heading: {
           fontSize: Number(document.getElementById('hSize').value) || 18,
           fontFamily: document.getElementById('hFont').value,
@@ -520,54 +551,52 @@ function renderHtml() {
 
     function updatePreview() {
       const st = readFormStyles();
+      const t = document.getElementById('tag').value.trim();
       const h = document.getElementById('heading').value.trim();
       const s = document.getElementById('subheading').value.trim();
       const b = document.getElementById('body').value.trim();
-      const pos = document.getElementById('position').value;
       const allowDismiss = document.getElementById('allowDismiss').checked;
 
-      const frame = document.getElementById('phoneFrame');
-      frame.className = 'phone-frame pos-' + pos;
+      const tEl = document.getElementById('prevTag');
+      tEl.innerHTML = renderInlineHtml(t);
+      tEl.classList.toggle('hidden', !t);
+      applyPreviewStyle(tEl, st.tag);
 
       const hEl = document.getElementById('prevHeading');
-      hEl.textContent = h;
+      hEl.innerHTML = renderInlineHtml(h);
       hEl.classList.toggle('hidden', !h);
       applyPreviewStyle(hEl, st.heading);
 
       const sEl = document.getElementById('prevSubheading');
-      sEl.textContent = s;
+      sEl.innerHTML = renderInlineHtml(s);
       sEl.classList.toggle('hidden', !s);
       applyPreviewStyle(sEl, st.subheading);
 
       const bEl = document.getElementById('prevBody');
-      bEl.textContent = b;
+      bEl.innerHTML = renderInlineHtml(b);
       bEl.classList.toggle('hidden', !b);
       applyPreviewStyle(bEl, st.body);
-
-      const linksEl = document.getElementById('prevLinks');
-      linksEl.innerHTML = '';
-      links.forEach((l) => {
-        const a = document.createElement('a');
-        a.className = 'phone-link';
-        a.href = '#';
-        a.onclick = (e) => e.preventDefault();
-        a.innerHTML = '<span>' + l.label.replace(/</g, '&lt;') + '</span><span>&#8599;</span>';
-        linksEl.appendChild(a);
-      });
 
       document.getElementById('prevX').classList.toggle('hidden', !allowDismiss);
       document.getElementById('prevOkBtn').classList.toggle('hidden', !allowDismiss);
     }
 
     function populateFields(state) {
+      document.getElementById('tag').value = state.tag ?? 'Announcement';
       document.getElementById('heading').value = state.heading || '';
       document.getElementById('subheading').value = state.subheading || '';
       document.getElementById('body').value = state.body || '';
       document.getElementById('displayMode').value = state.displayMode || 'always';
       document.getElementById('customMinutes').value = state.customIntervalMinutes || 60;
-      document.getElementById('position').value = state.position || 'center';
       document.getElementById('allowDismiss').checked = state.allowDismiss !== false;
-      links = Array.isArray(state.links) ? state.links.map((l) => ({ ...l })) : [];
+
+      const ts = state.styles.tag;
+      document.getElementById('tSize').value = ts.fontSize;
+      document.getElementById('tFont').value = ts.fontFamily;
+      document.getElementById('tWeight').value = ts.fontWeight;
+      document.getElementById('tItalic').classList.toggle('active', ts.fontStyle === 'italic');
+      document.getElementById('tColor').value = ts.color;
+      document.getElementById('tAlign').value = ts.textAlign;
 
       const hs = state.styles.heading;
       document.getElementById('hSize').value = hs.fontSize;
@@ -600,7 +629,6 @@ function renderHtml() {
 
       const inputs = document.querySelectorAll('#tabAnn input, #tabAnn textarea, #tabAnn select, #tabAnn .mini-btn');
       inputs.forEach((el) => (el.disabled = locked));
-      renderLinksEditor(locked);
 
       const badge = document.getElementById('stateBadge');
       badge.textContent = enabled ? 'ANNOUNCEMENT LIVE' : 'ANNOUNCEMENT OFF';
@@ -651,17 +679,17 @@ function renderHtml() {
       showMsg('Publishing live update...', true);
 
       try {
+        const tag = document.getElementById('tag').value.trim();
         const heading = document.getElementById('heading').value.trim();
         const subheading = document.getElementById('subheading').value.trim();
         const body = document.getElementById('body').value.trim();
         const displayMode = document.getElementById('displayMode').value;
         const customIntervalMinutes = Math.max(1, Number(document.getElementById('customMinutes').value) || 60);
-        const position = document.getElementById('position').value;
         const allowDismiss = document.getElementById('allowDismiss').checked;
         const styles = readFormStyles();
 
-        if (enabled && !heading && !subheading && !body && links.length === 0) {
-          throw new Error('Add at least a heading, message, or link.');
+        if (enabled && !tag && !heading && !subheading && !body) {
+          throw new Error('Add at least a label, heading, or message.');
         }
 
         const res = await fetch('/api/announcement', {
@@ -669,14 +697,13 @@ function renderHtml() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             enabled,
+            tag,
             heading,
             subheading,
             body,
             displayMode,
             customIntervalMinutes,
-            position,
             allowDismiss,
-            links,
             styles,
           }),
         });
@@ -742,6 +769,7 @@ const server = http.createServer(async (req, res) => {
         const nextState = {
           id: 'ann_' + Date.now(),
           enabled,
+          tag: String(payload.tag ?? 'Announcement').trim(),
           heading: String(payload.heading || '').trim(),
           subheading: String(payload.subheading || '').trim(),
           body: String(payload.body || '').trim(),
@@ -751,14 +779,8 @@ const server = http.createServer(async (req, res) => {
               : 'always',
           customIntervalMinutes: Math.max(1, Number(payload.customIntervalMinutes) || 60),
           allowDismiss: payload.allowDismiss !== false,
-          position:
-            payload.position === 'top' || payload.position === 'bottom' ? payload.position : 'center',
-          links: Array.isArray(payload.links)
-            ? payload.links
-                .filter((l) => l && l.label && l.url)
-                .map((l) => ({ label: String(l.label).trim(), url: String(l.url).trim() }))
-            : [],
           styles: {
+            tag: { ...DEFAULT_STYLES.tag, ...(payload.styles?.tag || {}) },
             heading: { ...DEFAULT_STYLES.heading, ...(payload.styles?.heading || {}) },
             subheading: { ...DEFAULT_STYLES.subheading, ...(payload.styles?.subheading || {}) },
             body: { ...DEFAULT_STYLES.body, ...(payload.styles?.body || {}) },

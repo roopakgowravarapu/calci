@@ -1,15 +1,22 @@
 {
   "id": "ann_initial",
   "enabled": false,
+  "tag": "Announcement",
   "heading": "Important Announcement",
   "subheading": "Latest update from SumNote",
   "body": "",
   "displayMode": "always",
   "customIntervalMinutes": 60,
   "allowDismiss": true,
-  "position": "center",
-  "links": [],
   "styles": {
+    "tag": {
+      "fontSize": 10,
+      "fontFamily": "sans",
+      "fontWeight": "700",
+      "fontStyle": "normal",
+      "color": "#087F8C",
+      "textAlign": "left"
+    },
     "heading": {
       "fontSize": 18,
       "fontFamily": "sans",

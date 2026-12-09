@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, ExternalLink } from 'lucide-react';
+import { X } from 'lucide-react';
 import { AnnouncementData, TextStyleConfig } from '../utils/announcement';
 
 interface AnnouncementModalProps {
@@ -24,21 +24,51 @@ function buildTextStyle(cfg: TextStyleConfig): React.CSSProperties {
   };
 }
 
+/**
+ * Parses inline markdown links like [Click here](https://example.com)
+ * so links appear naturally in the middle of sentences.
+ */
+function renderInlineText(text: string): React.ReactNode {
+  const regex = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi;
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(text.slice(lastIndex, match.index));
+    }
+    const label = match[1];
+    const url = match[2];
+    parts.push(
+      <a
+        key={`${match.index}-${url}`}
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-teal underline font-semibold hover:text-teal-dark"
+      >
+        {label}
+      </a>
+    );
+    lastIndex = regex.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+
+  return parts.length > 0 ? parts : text;
+}
+
 export const AnnouncementModal: React.FC<AnnouncementModalProps> = ({
   announcement,
   onDismiss,
 }) => {
   if (!announcement) return null;
 
-  const positionClass =
-    announcement.position === 'top'
-      ? 'items-start pt-8'
-      : announcement.position === 'bottom'
-      ? 'items-end pb-8'
-      : 'items-center';
-
   return (
-    <div className={`fixed inset-0 z-50 flex justify-center p-4 bg-black/60 ${positionClass}`}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
       <div
         className="w-full max-w-sm bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light shadow-xl overflow-hidden max-h-[88vh] flex flex-col"
         role="dialog"
@@ -48,40 +78,47 @@ export const AnnouncementModal: React.FC<AnnouncementModalProps> = ({
         <div className="h-1 bg-teal w-full shrink-0" />
 
         <div className="p-5 space-y-3 overflow-y-auto">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-teal">
-              Announcement
-            </span>
-            {announcement.allowDismiss && (
-              <button
-                onClick={onDismiss}
-                className="p-0.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded"
-                aria-label="Close announcement"
+          {(announcement.tag || announcement.allowDismiss) && (
+            <div className="flex items-start justify-between gap-2">
+              <div
+                style={buildTextStyle(announcement.styles.tag)}
+                className="flex-1 uppercase tracking-wider leading-snug break-words"
               >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+                {announcement.tag ? renderInlineText(announcement.tag) : null}
+              </div>
+              {announcement.allowDismiss && (
+                <button
+                  onClick={onDismiss}
+                  className="p-0.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded shrink-0"
+                  aria-label="Close announcement"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
 
-          <div className="space-y-1.5">
-            {announcement.heading && (
-              <h2
-                id="announcement-heading"
-                style={buildTextStyle(announcement.styles.heading)}
-                className="leading-snug break-words"
-              >
-                {announcement.heading}
-              </h2>
-            )}
-            {announcement.subheading && (
-              <p
-                style={buildTextStyle(announcement.styles.subheading)}
-                className="leading-snug break-words"
-              >
-                {announcement.subheading}
-              </p>
-            )}
-          </div>
+          {(announcement.heading || announcement.subheading) && (
+            <div className="space-y-1.5">
+              {announcement.heading && (
+                <h2
+                  id="announcement-heading"
+                  style={buildTextStyle(announcement.styles.heading)}
+                  className="leading-snug break-words"
+                >
+                  {renderInlineText(announcement.heading)}
+                </h2>
+              )}
+              {announcement.subheading && (
+                <p
+                  style={buildTextStyle(announcement.styles.subheading)}
+                  className="leading-snug break-words"
+                >
+                  {renderInlineText(announcement.subheading)}
+                </p>
+              )}
+            </div>
+          )}
 
           {announcement.body && (
             <div className="pt-2.5 border-t border-lightGray dark:border-navy-light">
@@ -89,25 +126,8 @@ export const AnnouncementModal: React.FC<AnnouncementModalProps> = ({
                 style={buildTextStyle(announcement.styles.body)}
                 className="leading-relaxed whitespace-pre-wrap break-words"
               >
-                {announcement.body}
+                {renderInlineText(announcement.body)}
               </p>
-            </div>
-          )}
-
-          {announcement.links.length > 0 && (
-            <div className="pt-2 space-y-1.5">
-              {announcement.links.map((link, idx) => (
-                <a
-                  key={`${link.url}-${idx}`}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-xs font-semibold text-teal transition-colors"
-                >
-                  <span className="truncate">{link.label}</span>
-                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                </a>
-              ))}
             </div>
           )}
 

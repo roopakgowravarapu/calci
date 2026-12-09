@@ -1,14 +1,8 @@
 import { registerPlugin, Capacitor } from '@capacitor/core';
 
 export type AnnouncementDisplayMode = 'always' | 'once' | 'custom';
-export type AnnouncementPosition = 'top' | 'center' | 'bottom';
 export type AnnouncementFontFamily = 'sans' | 'serif' | 'mono';
 export type AnnouncementTextAlign = 'left' | 'center' | 'right';
-
-export interface AnnouncementLink {
-  label: string;
-  url: string;
-}
 
 export interface TextStyleConfig {
   fontSize: number;
@@ -22,15 +16,15 @@ export interface TextStyleConfig {
 export interface AnnouncementData {
   id: string;
   enabled: boolean;
+  tag: string;
   heading: string;
   subheading: string;
   body: string;
   displayMode: AnnouncementDisplayMode;
   customIntervalMinutes: number;
   allowDismiss: boolean;
-  position: AnnouncementPosition;
-  links: AnnouncementLink[];
   styles: {
+    tag: TextStyleConfig;
     heading: TextStyleConfig;
     subheading: TextStyleConfig;
     body: TextStyleConfig;
@@ -49,6 +43,14 @@ const DISMISSED_ONCE_KEY = 'sumnote_ann_dismissed_once_id';
 const DISMISSED_TIME_PREFIX = 'sumnote_ann_dismissed_at_';
 
 const DEFAULT_STYLES: AnnouncementData['styles'] = {
+  tag: {
+    fontSize: 10,
+    fontFamily: 'sans',
+    fontWeight: '700',
+    fontStyle: 'normal',
+    color: '#087F8C',
+    textAlign: 'left',
+  },
   heading: {
     fontSize: 18,
     fontFamily: 'sans',
@@ -102,25 +104,11 @@ function normalizeAnnouncement(raw: any): AnnouncementData | null {
   if (!raw || typeof raw !== 'object') return null;
   const displayMode: AnnouncementDisplayMode =
     raw.displayMode === 'once' || raw.displayMode === 'custom' ? raw.displayMode : 'always';
-  const position: AnnouncementPosition =
-    raw.position === 'top' || raw.position === 'bottom' ? raw.position : 'center';
-
-  const links: AnnouncementLink[] = Array.isArray(raw.links)
-    ? raw.links
-        .filter(
-          (l: any) =>
-            l &&
-            typeof l.label === 'string' &&
-            l.label.trim().length > 0 &&
-            typeof l.url === 'string' &&
-            /^https?:\/\//i.test(l.url.trim())
-        )
-        .map((l: any) => ({ label: l.label.trim(), url: l.url.trim() }))
-    : [];
 
   return {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : 'ann_default',
     enabled: Boolean(raw.enabled),
+    tag: typeof raw.tag === 'string' ? raw.tag.trim() : 'Announcement',
     heading: typeof raw.heading === 'string' ? raw.heading.trim() : '',
     subheading: typeof raw.subheading === 'string' ? raw.subheading.trim() : '',
     body: typeof raw.body === 'string' ? raw.body.trim() : '',
@@ -130,9 +118,8 @@ function normalizeAnnouncement(raw: any): AnnouncementData | null {
         ? raw.customIntervalMinutes
         : 60,
     allowDismiss: raw.allowDismiss !== false,
-    position,
-    links,
     styles: {
+      tag: normalizeStyle(raw.styles?.tag, DEFAULT_STYLES.tag),
       heading: normalizeStyle(raw.styles?.heading, DEFAULT_STYLES.heading),
       subheading: normalizeStyle(raw.styles?.subheading, DEFAULT_STYLES.subheading),
       body: normalizeStyle(raw.styles?.body, DEFAULT_STYLES.body),
@@ -175,10 +162,9 @@ export function shouldShowAnnouncement(
     return false;
   }
 
-  const hasContent = Boolean(ann.heading || ann.subheading || ann.body || ann.links.length > 0);
+  const hasContent = Boolean(ann.tag || ann.heading || ann.subheading || ann.body);
   if (!hasContent) return false;
 
-  // Non-dismissible announcements always show while enabled
   if (!ann.allowDismiss) {
     return true;
   }

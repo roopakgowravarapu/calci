@@ -27,7 +27,7 @@ type UpdateState = 'checking' | 'up-to-date' | 'available' | 'downloading' | 'er
 
 export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose, onShowToast }) => {
   const [state, setState] = useState<UpdateState>('checking');
-  const [currentVersion, setCurrentVersion] = useState<string>('1.4.0');
+  const [currentVersion, setCurrentVersion] = useState<string>('1.4.1');
   const [result, setResult] = useState<UpdateCheckResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [progress, setProgress] = useState<number>(0);
