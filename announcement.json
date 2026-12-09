@@ -1,11 +1,11 @@
 {
-  "id": "ann_1796833068898",
-  "enabled": false,
+  "id": "ann_1796833085066",
+  "enabled": true,
   "tag": "ANNOUNCEMENT",
   "heading": "Announcement Regarding the recent update:",
   "subheading": "",
   "body": "This is to inform you guys that this will be the last time to be there [click here](http://localhost:4173/)",
-  "displayMode": "always",
+  "displayMode": "once",
   "customIntervalMinutes": 60,
   "allowDismiss": false,
   "styles": {
