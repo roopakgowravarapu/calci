@@ -4,8 +4,8 @@ export interface MaintenanceStatus {
   message: string;
 }
 
-const MAINTENANCE_URL =
-  'https://raw.githubusercontent.com/roopakgowravarapu/calci/main/maintenance.json';
+const MAINTENANCE_API_URL =
+  'https://api.github.com/repos/roopakgowravarapu/calci/contents/maintenance.json';
 
 const DEFAULT_STATUS: MaintenanceStatus = {
   enabled: false,
@@ -18,8 +18,11 @@ export async function checkMaintenanceStatus(): Promise<MaintenanceStatus> {
   const timeout = setTimeout(() => controller.abort(), 5000);
 
   try {
-    const res = await fetch(`${MAINTENANCE_URL}?t=${Date.now()}`, {
+    const res = await fetch(`${MAINTENANCE_API_URL}?t=${Date.now()}`, {
       cache: 'no-store',
+      headers: {
+        Accept: 'application/vnd.github.raw+json',
+      },
       signal: controller.signal,
     });
 

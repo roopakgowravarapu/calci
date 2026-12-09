@@ -1,6 +1,6 @@
 {
   "name": "sumnote",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,7 +12,8 @@
     "cap:build": "npm run build && npx cap sync android",
     "maintenance:on": "node scripts/maintenance.mjs on",
     "maintenance:off": "node scripts/maintenance.mjs off",
-    "maintenance:status": "node scripts/maintenance.mjs status"
+    "maintenance:status": "node scripts/maintenance.mjs status",
+    "admin": "node scripts/admin-server.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.1.2",

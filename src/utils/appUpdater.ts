@@ -29,7 +29,7 @@ interface AppUpdatePluginInterface {
 const NativeAppUpdate = registerPlugin<AppUpdatePluginInterface>('AppUpdate');
 
 export const DEFAULT_GITHUB_REPO = 'roopakgowravarapu/calci';
-export const FALLBACK_APP_VERSION = '1.2.5';
+export const FALLBACK_APP_VERSION = '1.2.6';
 const REPO_STORAGE_KEY = 'sumnote_update_repo';
 
 export function getUpdateRepo(): string {
@@ -95,12 +95,25 @@ export interface UpdateCheckResult {
   releasePageUrl: string;
 }
 
+function sanitizeReleaseNotes(raw: string): string {
+  const cleaned = (raw || '')
+    .split(/\r?\n/)
+    .filter((line) => !/full changelog/i.test(line))
+    .map((line) => line.replace(/https?:\/\/\S+/gi, '').trim())
+    .filter((line) => line.length > 0 && line !== '-' && line !== '*')
+    .join('\n')
+    .trim();
+
+  return cleaned || 'Includes performance improvements, bug fixes, and the latest updates.';
+}
+
 export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
   const { versionName: currentVersion } = await getCurrentAppVersion();
   const repo = getUpdateRepo();
-  const apiUrl = `https://api.github.com/repos/${repo}/releases/latest`;
+  const apiUrl = `https://api.github.com/repos/${repo}/releases/latest?t=${Date.now()}`;
 
   const response = await fetch(apiUrl, {
+    cache: 'no-store',
     headers: {
       Accept: 'application/vnd.github.v3+json',
     },
@@ -126,11 +139,11 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
     updateAvailable: compareVersions(latestVersion, currentVersion) > 0,
     currentVersion,
     latestVersion,
-    releaseName: data.name || `SumNote v${latestVersion}`,
-    releaseNotes: (data.body || '').trim(),
+    releaseName: `SumNote v${latestVersion}`,
+    releaseNotes: sanitizeReleaseNotes(data.body || ''),
     downloadUrl: apkAsset ? apkAsset.browser_download_url : null,
     assetSizeBytes: apkAsset ? apkAsset.size : null,
-    releasePageUrl: data.html_url || `https://github.com/${repo}/releases/latest`,
+    releasePageUrl: '',
   };
 }
 

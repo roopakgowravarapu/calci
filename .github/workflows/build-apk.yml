@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - 'maintenance.json'
       - 'scripts/maintenance.mjs'
+      - 'scripts/admin-server.mjs'
     tags:
       - 'v*'
   pull_request:
@@ -13,6 +14,7 @@ on:
     paths-ignore:
       - 'maintenance.json'
       - 'scripts/maintenance.mjs'
+      - 'scripts/admin-server.mjs'
   workflow_dispatch:
 
 permissions:
@@ -94,8 +96,9 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: SumNote Release ${{ env.RELEASE_TAG }}
+          body: "SumNote ${{ env.RELEASE_TAG }} with latest improvements, fixes, and optimizations."
           files: build-output/*.apk
           draft: false
           prerelease: false
-          generate_release_notes: true
+          generate_release_notes: false
 
