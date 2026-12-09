@@ -14,12 +14,12 @@ export interface UpdateProgressEvent {
 interface AppUpdatePluginInterface {
   getInstalledVersion(): Promise<InstalledVersionInfo>;
   downloadAndInstallApk(options: { url: string }): Promise<void>;
-  requestNotificationPermission(): Promise<void>;
+  requestNotificationPermission(): Promise<{ granted: boolean }>;
   showUpdateNotification(options: {
     version: string;
     title?: string;
     body?: string;
-  }): Promise<void>;
+  }): Promise<{ shown: boolean }>;
   addListener(
     eventName: 'updateProgress',
     listenerFunc: (event: UpdateProgressEvent) => void
@@ -29,7 +29,7 @@ interface AppUpdatePluginInterface {
 const NativeAppUpdate = registerPlugin<AppUpdatePluginInterface>('AppUpdate');
 
 export const DEFAULT_GITHUB_REPO = 'roopakgowravarapu/calci';
-export const FALLBACK_APP_VERSION = '1.2.3';
+export const FALLBACK_APP_VERSION = '1.2.4';
 const REPO_STORAGE_KEY = 'sumnote_update_repo';
 
 export function getUpdateRepo(): string {
@@ -108,9 +108,9 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
 
   if (!response.ok) {
     if (response.status === 404) {
-      throw new Error(`No published releases found for "${repo}".`);
+      throw new Error('No updates available right now.');
     }
-    throw new Error(`Update check failed (HTTP ${response.status}).`);
+    throw new Error('Could not check for updates. Please try again.');
   }
 
   const data = await response.json();
@@ -165,6 +165,40 @@ export function formatBytes(bytes: number | null): string {
 
 const NOTIFIED_VERSION_KEY = 'sumnote_notified_version';
 
+export async function notifyIfUpdateAvailable(
+  res: UpdateCheckResult
+): Promise<boolean> {
+  if (!Capacitor.isNativePlatform() || !res.updateAvailable) {
+    return false;
+  }
+
+  try {
+    const lastNotified = localStorage.getItem(NOTIFIED_VERSION_KEY);
+    if (lastNotified === res.latestVersion) {
+      return false;
+    }
+
+    const perm = await NativeAppUpdate.requestNotificationPermission();
+    if (!perm?.granted) {
+      return false;
+    }
+
+    const notif = await NativeAppUpdate.showUpdateNotification({
+      version: res.latestVersion,
+      title: `SumNote v${res.latestVersion} Available`,
+      body: 'A new update is ready. Tap to open SumNote and install.',
+    });
+
+    if (notif?.shown) {
+      localStorage.setItem(NOTIFIED_VERSION_KEY, res.latestVersion);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export async function checkAndNotifyForUpdate(): Promise<UpdateCheckResult | null> {
   if (!Capacitor.isNativePlatform()) {
     return null;
@@ -173,17 +207,7 @@ export async function checkAndNotifyForUpdate(): Promise<UpdateCheckResult | nul
   try {
     await NativeAppUpdate.requestNotificationPermission();
     const res = await checkForAppUpdate();
-    if (res.updateAvailable) {
-      const lastNotified = localStorage.getItem(NOTIFIED_VERSION_KEY);
-      if (lastNotified !== res.latestVersion) {
-        await NativeAppUpdate.showUpdateNotification({
-          version: res.latestVersion,
-          title: `SumNote v${res.latestVersion} Available`,
-          body: 'A new update is ready. Tap to open SumNote and install.',
-        });
-        localStorage.setItem(NOTIFIED_VERSION_KEY, res.latestVersion);
-      }
-    }
+    await notifyIfUpdateAvailable(res);
     return res;
   } catch {
     // Silent background check; ignore offline errors

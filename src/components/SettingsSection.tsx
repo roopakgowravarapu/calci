@@ -257,7 +257,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
               ₹
             </div>
             <div>
-              <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.2.3</h4>
+              <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.2.4</h4>
               <p className="text-[10px] text-teal font-medium">Premium Cash Utility (INR Only)</p>
             </div>
           </div>

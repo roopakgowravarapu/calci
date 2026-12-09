@@ -10,16 +10,18 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
-import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -27,12 +29,19 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-@CapacitorPlugin(name = "AppUpdate")
+@CapacitorPlugin(
+    name = "AppUpdate",
+    permissions = {
+        @Permission(
+            strings = { Manifest.permission.POST_NOTIFICATIONS },
+            alias = "notifications"
+        )
+    }
+)
 public class AppUpdatePlugin extends Plugin {
 
-    private static final String UPDATE_CHANNEL_ID = "sumnote_updates";
+    private static final String UPDATE_CHANNEL_ID = "sumnote_updates_v2";
     private static final int UPDATE_NOTIFICATION_ID = 1001;
-    private static final int REQ_POST_NOTIFICATIONS = 2001;
 
     @PluginMethod
     public void getInstalledVersion(PluginCall call) {
@@ -65,7 +74,6 @@ public class AppUpdatePlugin extends Plugin {
                     apkFile.delete();
                 }
 
-                // Follow redirects manually across http/https if needed (GitHub Releases redirects to S3)
                 String currentUrl = downloadUrl;
                 int redirectCount = 0;
                 while (redirectCount < 5) {
@@ -162,17 +170,21 @@ public class AppUpdatePlugin extends Plugin {
     @PluginMethod
     public void requestNotificationPermission(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 33) {
-            Context context = getContext();
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(
-                    getActivity(),
-                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                    REQ_POST_NOTIFICATIONS
-                );
+            if (getPermissionState("notifications") != PermissionState.GRANTED) {
+                requestPermissionForAlias("notifications", call, "notificationsPermissionCallback");
+                return;
             }
         }
-        call.resolve();
+        JSObject ret = new JSObject();
+        ret.put("granted", true);
+        call.resolve(ret);
+    }
+
+    @PermissionCallback
+    private void notificationsPermissionCallback(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("granted", getPermissionState("notifications") == PermissionState.GRANTED);
+        call.resolve(ret);
     }
 
     @PluginMethod
@@ -192,7 +204,9 @@ public class AppUpdatePlugin extends Plugin {
             if (Build.VERSION.SDK_INT >= 33) {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
                         != PackageManager.PERMISSION_GRANTED) {
-                    call.resolve();
+                    JSObject ret = new JSObject();
+                    ret.put("shown", false);
+                    call.resolve(ret);
                     return;
                 }
             }
@@ -203,7 +217,7 @@ public class AppUpdatePlugin extends Plugin {
                     NotificationChannel channel = new NotificationChannel(
                         UPDATE_CHANNEL_ID,
                         "App Updates",
-                        NotificationManager.IMPORTANCE_DEFAULT
+                        NotificationManager.IMPORTANCE_HIGH
                     );
                     channel.setDescription("Notifications when a new version of SumNote is available");
                     manager.createNotificationChannel(channel);
@@ -226,16 +240,21 @@ public class AppUpdatePlugin extends Plugin {
             );
 
             NotificationCompat.Builder builder = new NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
-                .setSmallIcon(context.getApplicationInfo().icon)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(0x087F8C)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent);
 
             NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, builder.build());
-            call.resolve();
+
+            JSObject ret = new JSObject();
+            ret.put("shown", true);
+            call.resolve(ret);
         } catch (Exception e) {
             call.reject("Failed to show update notification: " + e.getMessage(), e);
         }
