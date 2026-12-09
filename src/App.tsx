@@ -17,8 +17,15 @@ import { ShareSheet } from './components/ShareSheet';
 import { SaveNoteDialog } from './components/SaveNoteDialog';
 import { ShareAppModal } from './components/ShareAppModal';
 import { UpdateModal } from './components/UpdateModal';
+import { AnnouncementModal } from './components/AnnouncementModal';
 import { Toast, ToastMessage } from './components/Toast';
 import { checkAndNotifyForUpdate } from './utils/appUpdater';
+import {
+  AnnouncementData,
+  fetchAnnouncement,
+  markAnnouncementDismissed,
+  shouldShowAnnouncement,
+} from './utils/announcement';
 
 export const App: React.FC = () => {
   // App State
@@ -39,6 +46,8 @@ export const App: React.FC = () => {
   const [isSaveNoteDialogOpen, setIsSaveNoteDialogOpen] = useState<boolean>(false);
   const [isShareAppModalOpen, setIsShareAppModalOpen] = useState<boolean>(false);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState<boolean>(false);
+  const [activeAnnouncement, setActiveAnnouncement] = useState<AnnouncementData | null>(null);
+  const [dismissedSessionAnnId, setDismissedSessionAnnId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Apply Theme & Native Status Bar
@@ -74,6 +83,41 @@ export const App: React.FC = () => {
     storage.setDenominations(denominations);
   }, [denominations]);
 
+  // Check for remote Announcement on app launch & resume
+  const checkAnnouncement = useCallback(async () => {
+    const ann = await fetchAnnouncement();
+    if (shouldShowAnnouncement(ann, dismissedSessionAnnId)) {
+      setActiveAnnouncement(ann);
+    }
+  }, [dismissedSessionAnnId]);
+
+  useEffect(() => {
+    checkAnnouncement();
+
+    let stateListener: Promise<{ remove: () => Promise<void> }> | null = null;
+    if (Capacitor.isNativePlatform()) {
+      stateListener = CapApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) {
+          checkAnnouncement();
+        }
+      });
+    }
+
+    return () => {
+      if (stateListener) {
+        stateListener.then((sub) => sub.remove()).catch(() => {});
+      }
+    };
+  }, [checkAnnouncement]);
+
+  const handleDismissAnnouncement = useCallback(() => {
+    if (activeAnnouncement) {
+      markAnnouncementDismissed(activeAnnouncement);
+      setDismissedSessionAnnId(activeAnnouncement.id);
+    }
+    setActiveAnnouncement(null);
+  }, [activeAnnouncement]);
+
   // Background check for app updates on startup (sends Android notification if update available)
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -104,7 +148,9 @@ export const App: React.FC = () => {
     if (!Capacitor.isNativePlatform()) return;
 
     const backListener = CapApp.addListener('backButton', () => {
-      if (isUpdateModalOpen) {
+      if (activeAnnouncement) {
+        handleDismissAnnouncement();
+      } else if (isUpdateModalOpen) {
         setIsUpdateModalOpen(false);
       } else if (isShareAppModalOpen) {
         setIsShareAppModalOpen(false);
@@ -127,6 +173,8 @@ export const App: React.FC = () => {
       backListener.then((sub) => sub.remove()).catch(() => {});
     };
   }, [
+    activeAnnouncement,
+    handleDismissAnnouncement,
     isUpdateModalOpen,
     isShareAppModalOpen,
     isSaveNoteDialogOpen,
@@ -416,6 +464,12 @@ export const App: React.FC = () => {
         isOpen={isUpdateModalOpen}
         onClose={() => setIsUpdateModalOpen(false)}
         onShowToast={showToast}
+      />
+
+      {/* Announcement Modal */}
+      <AnnouncementModal
+        announcement={activeAnnouncement}
+        onDismiss={handleDismissAnnouncement}
       />
     </div>
   );

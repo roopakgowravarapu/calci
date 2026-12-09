@@ -1,0 +1,9 @@
+{
+  "id": "ann_initial",
+  "enabled": false,
+  "heading": "Important Announcement",
+  "subheading": "Latest update from SumNote",
+  "body": "",
+  "displayMode": "always",
+  "customIntervalMinutes": 60
+}
