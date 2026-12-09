@@ -1,28 +1,28 @@
 {
-  "id": "ann_initial",
-  "enabled": false,
-  "tag": "Announcement",
-  "heading": "Important Announcement",
-  "subheading": "Latest update from SumNote",
-  "body": "",
+  "id": "ann_1796833040873",
+  "enabled": true,
+  "tag": "ANNOUNCEMENT",
+  "heading": "Announcement Regarding the recent update:",
+  "subheading": "",
+  "body": "This is to inform you guys that this will be the last time to be there [click here](http://localhost:4173/)",
   "displayMode": "always",
   "customIntervalMinutes": 60,
-  "allowDismiss": true,
+  "allowDismiss": false,
   "styles": {
     "tag": {
       "fontSize": 10,
       "fontFamily": "sans",
       "fontWeight": "700",
       "fontStyle": "normal",
-      "color": "#087F8C",
-      "textAlign": "left"
+      "color": "#f42525",
+      "textAlign": "center"
     },
     "heading": {
-      "fontSize": 18,
-      "fontFamily": "sans",
+      "fontSize": 8,
+      "fontFamily": "serif",
       "fontWeight": "700",
       "fontStyle": "normal",
-      "color": "#172033",
+      "color": "#9f8484",
       "textAlign": "left"
     },
     "subheading": {
@@ -30,12 +30,12 @@
       "fontFamily": "sans",
       "fontWeight": "500",
       "fontStyle": "normal",
-      "color": "#6B7280",
+      "color": "#6b7280",
       "textAlign": "left"
     },
     "body": {
-      "fontSize": 13,
-      "fontFamily": "sans",
+      "fontSize": 11,
+      "fontFamily": "mono",
       "fontWeight": "400",
       "fontStyle": "normal",
       "color": "#202631",
