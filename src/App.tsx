@@ -17,10 +17,8 @@ import { ShareSheet } from './components/ShareSheet';
 import { SaveNoteDialog } from './components/SaveNoteDialog';
 import { ShareAppModal } from './components/ShareAppModal';
 import { UpdateModal } from './components/UpdateModal';
-import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { Toast, ToastMessage } from './components/Toast';
 import { checkAndNotifyForUpdate } from './utils/appUpdater';
-import { checkMaintenanceStatus, MaintenanceStatus } from './utils/maintenance';
 
 export const App: React.FC = () => {
   // App State
@@ -41,8 +39,6 @@ export const App: React.FC = () => {
   const [isSaveNoteDialogOpen, setIsSaveNoteDialogOpen] = useState<boolean>(false);
   const [isShareAppModalOpen, setIsShareAppModalOpen] = useState<boolean>(false);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState<boolean>(false);
-  const [maintenance, setMaintenance] = useState<MaintenanceStatus | null>(null);
-  const [isCheckingMaintenance, setIsCheckingMaintenance] = useState<boolean>(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Apply Theme & Native Status Bar
@@ -77,55 +73,6 @@ export const App: React.FC = () => {
   useEffect(() => {
     storage.setDenominations(denominations);
   }, [denominations]);
-
-  // Remote Maintenance Mode check on launch and app resume
-  const refreshMaintenance = useCallback(async () => {
-    setIsCheckingMaintenance(true);
-    try {
-      const status = await checkMaintenanceStatus();
-      setMaintenance(status);
-    } finally {
-      setIsCheckingMaintenance(false);
-    }
-  }, []);
-
-  const isMaintenanceEnabled = Boolean(maintenance?.enabled);
-
-  useEffect(() => {
-    refreshMaintenance();
-
-    // Live polling so maintenance changes reflect without closing/reopening the app
-    const pollIntervalMs = isMaintenanceEnabled ? 10000 : 15000;
-    const pollTimer = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        refreshMaintenance();
-      }
-    }, pollIntervalMs);
-
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        refreshMaintenance();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-
-    let stateListener: Promise<{ remove: () => Promise<void> }> | null = null;
-    if (Capacitor.isNativePlatform()) {
-      stateListener = CapApp.addListener('appStateChange', ({ isActive }) => {
-        if (isActive) {
-          refreshMaintenance();
-        }
-      });
-    }
-
-    return () => {
-      clearInterval(pollTimer);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      if (stateListener) {
-        stateListener.then((sub) => sub.remove()).catch(() => {});
-      }
-    };
-  }, [refreshMaintenance, isMaintenanceEnabled]);
 
   // Background check for app updates on startup (sends Android notification if update available)
   useEffect(() => {
@@ -352,22 +299,6 @@ export const App: React.FC = () => {
   const totalNotes = calculationItems.reduce((acc, i) => acc + i.quantity, 0);
   const grandTotal = calculationItems.reduce((acc, i) => acc + i.amount, 0);
   const hasQuantities = totalNotes > 0;
-
-  const handleMaintenanceTimerExpired = useCallback(() => {
-    setMaintenance((prev) => (prev ? { ...prev, enabled: false, returnAt: null } : null));
-    refreshMaintenance();
-  }, [refreshMaintenance]);
-
-  if (maintenance?.enabled) {
-    return (
-      <MaintenanceScreen
-        status={maintenance}
-        isChecking={isCheckingMaintenance}
-        onRetry={refreshMaintenance}
-        onTimerExpired={handleMaintenanceTimerExpired}
-      />
-    );
-  }
 
   return (
     <div className="min-h-screen bg-warmWhite dark:bg-navy-dark text-darkText dark:text-gray-100 font-sans selection:bg-teal selection:text-white flex flex-col w-full overflow-x-hidden">

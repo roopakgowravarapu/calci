@@ -23,14 +23,11 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import java.io.BufferedInputStream;
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -263,56 +260,6 @@ public class AppUpdatePlugin extends Plugin {
         } catch (Exception e) {
             call.reject("Failed to show update notification: " + e.getMessage(), e);
         }
-    }
-
-    private String readUrlString(String urlStr) throws Exception {
-        HttpURLConnection conn = null;
-        try {
-            URL url = new URL(urlStr);
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(6000);
-            conn.setReadTimeout(6000);
-            conn.setUseCaches(false);
-            conn.setRequestProperty("User-Agent", "SumNote-Android");
-            conn.setRequestProperty("Cache-Control", "no-cache");
-            int code = conn.getResponseCode();
-            if (code < 200 || code >= 300) {
-                throw new Exception("HTTP " + code);
-            }
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    sb.append(line).append('\n');
-                }
-            }
-            return sb.toString();
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
-    }
-
-    @PluginMethod
-    public void fetchMaintenanceStatus(PluginCall call) {
-        String repo = call.getString("repo", "roopakgowravarapu/calci");
-        new Thread(() -> {
-            try {
-                // 1. Get latest commit SHA on main from Atom feed (no API rate limit, no CDN cache)
-                String atom = readUrlString("https://github.com/" + repo + "/commits/main.atom?t=" + System.currentTimeMillis());
-                Matcher m = Pattern.compile("Commit/([0-9a-f]{40})").matcher(atom);
-                String jsonUrl = m.find()
-                    ? "https://raw.githubusercontent.com/" + repo + "/" + m.group(1) + "/maintenance.json"
-                    : "https://raw.githubusercontent.com/" + repo + "/main/maintenance.json?t=" + System.currentTimeMillis();
-
-                String jsonBody = readUrlString(jsonUrl);
-                JSObject ret = new JSObject(jsonBody);
-                call.resolve(ret);
-            } catch (Exception e) {
-                call.reject("Failed to fetch maintenance status: " + e.getMessage(), e);
-            }
-        }).start();
     }
 
     @PluginMethod
