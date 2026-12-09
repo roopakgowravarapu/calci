@@ -89,8 +89,18 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const isMaintenanceEnabled = Boolean(maintenance?.enabled);
+
   useEffect(() => {
     refreshMaintenance();
+
+    // Live polling so maintenance changes reflect without closing/reopening the app
+    const pollIntervalMs = isMaintenanceEnabled ? 10000 : 15000;
+    const pollTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshMaintenance();
+      }
+    }, pollIntervalMs);
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
@@ -109,12 +119,13 @@ export const App: React.FC = () => {
     }
 
     return () => {
+      clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', handleVisibility);
       if (stateListener) {
         stateListener.then((sub) => sub.remove()).catch(() => {});
       }
     };
-  }, [refreshMaintenance]);
+  }, [refreshMaintenance, isMaintenanceEnabled]);
 
   // Background check for app updates on startup (sends Android notification if update available)
   useEffect(() => {
@@ -342,12 +353,18 @@ export const App: React.FC = () => {
   const grandTotal = calculationItems.reduce((acc, i) => acc + i.amount, 0);
   const hasQuantities = totalNotes > 0;
 
+  const handleMaintenanceTimerExpired = useCallback(() => {
+    setMaintenance((prev) => (prev ? { ...prev, enabled: false, returnAt: null } : null));
+    refreshMaintenance();
+  }, [refreshMaintenance]);
+
   if (maintenance?.enabled) {
     return (
       <MaintenanceScreen
         status={maintenance}
         isChecking={isCheckingMaintenance}
         onRetry={refreshMaintenance}
+        onTimerExpired={handleMaintenanceTimerExpired}
       />
     );
   }
