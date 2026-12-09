@@ -1,3 +1,5 @@
+import { registerPlugin, Capacitor } from '@capacitor/core';
+
 export interface MaintenanceStatus {
   enabled: boolean;
   title: string;
@@ -5,8 +7,14 @@ export interface MaintenanceStatus {
   returnAt: number | null;
 }
 
-const MAINTENANCE_API_URL =
-  'https://api.github.com/repos/roopakgowravarapu/calci/contents/maintenance.json';
+interface MaintenanceNativePlugin {
+  fetchMaintenanceStatus(options: { repo: string }): Promise<Partial<MaintenanceStatus>>;
+}
+
+const NativeAppUpdate = registerPlugin<MaintenanceNativePlugin>('AppUpdate');
+
+const REPO = 'roopakgowravarapu/calci';
+const RAW_MAINTENANCE_URL = `https://raw.githubusercontent.com/${REPO}/main/maintenance.json`;
 
 const DEFAULT_STATUS: MaintenanceStatus = {
   enabled: false,
@@ -15,46 +23,50 @@ const DEFAULT_STATUS: MaintenanceStatus = {
   returnAt: null,
 };
 
+function normalizeStatus(data: any): MaintenanceStatus {
+  const returnAt =
+    typeof data?.returnAt === 'number' && Number.isFinite(data.returnAt)
+      ? data.returnAt
+      : null;
+
+  const isExpired = returnAt !== null && Date.now() >= returnAt;
+
+  return {
+    enabled: Boolean(data?.enabled) && !isExpired,
+    title:
+      typeof data?.title === 'string' && data.title.trim()
+        ? data.title.trim()
+        : DEFAULT_STATUS.title,
+    message:
+      typeof data?.message === 'string' && data.message.trim()
+        ? data.message.trim()
+        : DEFAULT_STATUS.message,
+    returnAt,
+  };
+}
+
 export async function checkMaintenanceStatus(): Promise<MaintenanceStatus> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const data = await NativeAppUpdate.fetchMaintenanceStatus({ repo: REPO });
+      return normalizeStatus(data);
+    } catch {
+      return DEFAULT_STATUS;
+    }
+  }
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
 
   try {
-    const res = await fetch(MAINTENANCE_API_URL, {
-      cache: 'no-cache',
-      headers: {
-        Accept: 'application/vnd.github.raw+json',
-      },
+    const res = await fetch(`${RAW_MAINTENANCE_URL}?t=${Date.now()}`, {
+      cache: 'no-store',
       signal: controller.signal,
     });
-
-    if (!res.ok) {
-      return DEFAULT_STATUS;
-    }
-
+    if (!res.ok) return DEFAULT_STATUS;
     const data = await res.json();
-    const returnAt =
-      typeof data?.returnAt === 'number' && Number.isFinite(data.returnAt)
-        ? data.returnAt
-        : null;
-
-    // If scheduled return time has passed, automatically end maintenance
-    const isExpired = returnAt !== null && Date.now() >= returnAt;
-
-    return {
-      enabled: Boolean(data?.enabled) && !isExpired,
-      title:
-        typeof data?.title === 'string' && data.title.trim()
-          ? data.title.trim()
-          : DEFAULT_STATUS.title,
-      message:
-        typeof data?.message === 'string' && data.message.trim()
-          ? data.message.trim()
-          : DEFAULT_STATUS.message,
-      returnAt,
-    };
+    return normalizeStatus(data);
   } catch {
-    // Offline or timeout: keep app usable offline
     return DEFAULT_STATUS;
   } finally {
     clearTimeout(timeout);

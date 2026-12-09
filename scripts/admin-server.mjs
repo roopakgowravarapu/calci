@@ -406,12 +406,12 @@ const server = http.createServer(async (req, res) => {
     let remoteVersion = null;
     try {
       const r = await fetch(
-        `https://api.github.com/repos/roopakgowravarapu/calci/releases/latest?t=${Date.now()}`,
-        { headers: { Accept: 'application/vnd.github.v3+json', 'User-Agent': 'SumNote-Admin' } }
+        'https://github.com/roopakgowravarapu/calci/releases/latest',
+        { method: 'HEAD', redirect: 'follow', headers: { 'User-Agent': 'SumNote-Admin' } }
       );
-      if (r.ok) {
-        const j = await r.json();
-        remoteVersion = (j.tag_name || '').replace(/^v/i, '');
+      const match = r.url.match(/\/releases\/tag\/v?([^/?#]+)/i);
+      if (match) {
+        remoteVersion = match[1];
       }
     } catch {
       remoteVersion = null;

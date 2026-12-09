@@ -20,6 +20,12 @@ interface AppUpdatePluginInterface {
     title?: string;
     body?: string;
   }): Promise<{ shown: boolean }>;
+  checkLatestRelease(options: { repo: string }): Promise<{
+    tagName: string;
+    latestVersion: string;
+    downloadUrl: string;
+    assetSizeBytes: number;
+  }>;
   addListener(
     eventName: 'updateProgress',
     listenerFunc: (event: UpdateProgressEvent) => void
@@ -29,7 +35,7 @@ interface AppUpdatePluginInterface {
 const NativeAppUpdate = registerPlugin<AppUpdatePluginInterface>('AppUpdate');
 
 export const DEFAULT_GITHUB_REPO = 'roopakgowravarapu/calci';
-export const FALLBACK_APP_VERSION = '1.2.7';
+export const FALLBACK_APP_VERSION = '1.2.8';
 const REPO_STORAGE_KEY = 'sumnote_update_repo';
 
 export function getUpdateRepo(): string {
@@ -110,6 +116,27 @@ function sanitizeReleaseNotes(raw: string): string {
 export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
   const { versionName: currentVersion } = await getCurrentAppVersion();
   const repo = getUpdateRepo();
+
+  // On Android native, use redirect-based check (no GitHub API 60/hr rate limit)
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const nativeRes = await NativeAppUpdate.checkLatestRelease({ repo });
+      const latestVersion = nativeRes.latestVersion || currentVersion;
+      return {
+        updateAvailable: compareVersions(latestVersion, currentVersion) > 0,
+        currentVersion,
+        latestVersion,
+        releaseName: `SumNote v${latestVersion}`,
+        releaseNotes: 'Includes performance improvements, bug fixes, and the latest updates.',
+        downloadUrl: nativeRes.downloadUrl || null,
+        assetSizeBytes: nativeRes.assetSizeBytes > 0 ? nativeRes.assetSizeBytes : null,
+        releasePageUrl: '',
+      };
+    } catch {
+      throw new Error('Could not check for updates. Please check your internet connection.');
+    }
+  }
+
   const apiUrl = `https://api.github.com/repos/${repo}/releases/latest?t=${Date.now()}`;
 
   const response = await fetch(apiUrl, {
