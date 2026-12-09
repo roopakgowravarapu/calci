@@ -1,5 +1,5 @@
 {
-  "enabled": true,
+  "enabled": false,
   "title": "Scheduled Maintenance",
   "message": "SumNote is currently undergoing maintenance. Please check back shortly."
 }
