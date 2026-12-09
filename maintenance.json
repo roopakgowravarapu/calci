@@ -1,6 +1,6 @@
 {
-  "enabled": true,
+  "enabled": false,
   "title": "Scheduled Maintenance",
   "message": "We are extremely sorry for the delay in the SumNote apk Due to some technical issues SumNote will be in maintenance for next 2 min please check back",
-  "returnAt": 1796829240000
+  "returnAt": null
 }
