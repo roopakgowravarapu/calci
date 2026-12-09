@@ -1,9 +1,38 @@
 {
-  "id": "ann_1796831932900",
-  "enabled": true,
+  "id": "ann_initial",
+  "enabled": false,
   "heading": "Important Announcement",
   "subheading": "Latest update from SumNote",
-  "body": "Here Are The Details to You Guys about the new update\nhttps://mail.google.com/mail/u/0/#inbox",
-  "displayMode": "custom",
-  "customIntervalMinutes": 1
+  "body": "",
+  "displayMode": "always",
+  "customIntervalMinutes": 60,
+  "allowDismiss": true,
+  "position": "center",
+  "links": [],
+  "styles": {
+    "heading": {
+      "fontSize": 18,
+      "fontFamily": "sans",
+      "fontWeight": "700",
+      "fontStyle": "normal",
+      "color": "#172033",
+      "textAlign": "left"
+    },
+    "subheading": {
+      "fontSize": 13,
+      "fontFamily": "sans",
+      "fontWeight": "500",
+      "fontStyle": "normal",
+      "color": "#6B7280",
+      "textAlign": "left"
+    },
+    "body": {
+      "fontSize": 13,
+      "fontFamily": "sans",
+      "fontWeight": "400",
+      "fontStyle": "normal",
+      "color": "#202631",
+      "textAlign": "left"
+    }
+  }
 }

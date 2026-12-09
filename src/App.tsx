@@ -83,9 +83,13 @@ export const App: React.FC = () => {
     storage.setDenominations(denominations);
   }, [denominations]);
 
-  // Check for remote Announcement on app launch & resume
+  // Live check for remote Announcement on launch, resume, and every 10 seconds while open
   const checkAnnouncement = useCallback(async () => {
     const ann = await fetchAnnouncement();
+    if (!ann || !ann.enabled) {
+      setActiveAnnouncement(null);
+      return;
+    }
     if (shouldShowAnnouncement(ann, dismissedSessionAnnId)) {
       setActiveAnnouncement(ann);
     }
@@ -93,6 +97,19 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     checkAnnouncement();
+
+    const pollTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        checkAnnouncement();
+      }
+    }, 10000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkAnnouncement();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     let stateListener: Promise<{ remove: () => Promise<void> }> | null = null;
     if (Capacitor.isNativePlatform()) {
@@ -104,6 +121,8 @@ export const App: React.FC = () => {
     }
 
     return () => {
+      clearInterval(pollTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
       if (stateListener) {
         stateListener.then((sub) => sub.remove()).catch(() => {});
       }
@@ -111,6 +130,9 @@ export const App: React.FC = () => {
   }, [checkAnnouncement]);
 
   const handleDismissAnnouncement = useCallback(() => {
+    if (activeAnnouncement && !activeAnnouncement.allowDismiss) {
+      return;
+    }
     if (activeAnnouncement) {
       markAnnouncementDismissed(activeAnnouncement);
       setDismissedSessionAnnId(activeAnnouncement.id);
@@ -149,7 +171,9 @@ export const App: React.FC = () => {
 
     const backListener = CapApp.addListener('backButton', () => {
       if (activeAnnouncement) {
-        handleDismissAnnouncement();
+        if (activeAnnouncement.allowDismiss) {
+          handleDismissAnnouncement();
+        }
       } else if (isUpdateModalOpen) {
         setIsUpdateModalOpen(false);
       } else if (isShareAppModalOpen) {
