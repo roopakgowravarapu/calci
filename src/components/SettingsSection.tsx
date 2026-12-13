@@ -257,7 +257,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
               ₹
             </div>
             <div>
-              <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.4.1</h4>
+              <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.4.2</h4>
               <p className="text-[10px] text-teal font-medium">Premium Cash Utility (INR Only)</p>
             </div>
           </div>
@@ -284,7 +284,12 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
           100% offline, privacy-first cash denomination calculator. Optimized strictly for Indian Rupees (₹) with native Android APK sharing.
         </p>
 
-        <div className="mt-3 pt-3 border-t border-lightGray dark:border-navy-light flex items-center justify-between text-[10px] text-gray-400">
+        <div className="mt-2.5 pt-2.5 border-t border-lightGray dark:border-navy-light flex items-center justify-between text-[11px]">
+          <span className="text-gray-500 dark:text-gray-400">Developer</span>
+          <span className="font-bold text-navy dark:text-white">Roopak</span>
+        </div>
+
+        <div className="mt-2.5 pt-2.5 border-t border-lightGray dark:border-navy-light flex items-center justify-between text-[10px] text-gray-400">
           <span className="flex items-center gap-1">
             <ShieldCheck className="w-3.5 h-3.5 text-totalGreen" /> No External Telemetry
           </span>
