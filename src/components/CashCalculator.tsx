@@ -150,7 +150,7 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
   return (
     <div
       className={`flex flex-col min-h-[calc(100vh-3.5rem-3.5rem)] w-full max-w-full overflow-x-hidden ${
-        activeDenom ? 'pb-72' : 'pb-40'
+        activeDenom ? 'pb-[340px]' : 'pb-40'
       }`}
     >
       {/* Edit Mode Notice Banner */}
@@ -298,227 +298,134 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
         )}
       </div>
 
-      {/* Compact Built-In Android Numeric Keypad (replaces giant system keyboard) */}
-      {activeDenom ? (
-        <div
-          className="fixed bottom-0 left-0 right-0 z-50 bg-warmWhite dark:bg-navy-dark border-t border-lightGray-border dark:border-navy-light shadow-2xl px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
-          role="region"
-          aria-label="Cash Quantity Keypad"
-        >
-          <div className="max-w-md mx-auto space-y-1.5">
-            {/* Active Note Summary Strip */}
-            <div className="flex items-center justify-between px-2 py-1 rounded bg-navy text-white text-[11px] font-mono">
-              <span className="truncate font-semibold">
-                {currencySymbol}{formatNumberOnly(activeDenom.value)} × {formatNumberOnly(activeQty)} ={' '}
-                <span className="text-emerald-400 font-bold">
-                  {currencySymbol}{formatNumberOnly(activeDenom.value * activeQty)}
+      {/* Bottom Sticky Dock: Grand Total + Actions (and Built-In Keypad when editing a quantity) */}
+      <div
+        className={`fixed left-0 right-0 bg-white/95 dark:bg-navy/95 backdrop-blur-md border-t border-lightGray dark:border-navy-light shadow-2xl ${
+          activeDenom
+            ? 'bottom-0 z-50 px-2 sm:px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]'
+            : 'bottom-14 z-30 px-2.5 sm:px-4 py-2.5 sm:py-3'
+        }`}
+      >
+        <div className="max-w-md mx-auto space-y-2">
+          {/* Main Total Card (Always visible — sits on top of keypad when keypad is open) */}
+          <div className={`bg-navy dark:bg-navy-dark rounded-lg text-white shadow-md ${activeDenom ? 'p-2 sm:p-2.5' : 'p-2.5 sm:p-3'}`}>
+            <div className="flex items-center justify-between">
+              {/* Total Pieces */}
+              <div>
+                <span className="block text-[9px] sm:text-[10px] uppercase font-semibold text-gray-400 tracking-wider">
+                  Total Notes
                 </span>
-              </span>
-              <span className="ml-2 shrink-0 text-[10px] text-gray-300">
-                Total:{' '}
-                <strong className="text-emerald-400">
-                  {formatCurrency(grandTotal, currencySymbol)}
-                </strong>
-              </span>
-            </div>
-
-            {/* 4-Column Compact Keypad */}
-            <div className="grid grid-cols-4 gap-1.5 select-none">
-              <button
-                type="button"
-                onClick={() => appendDigits('1')}
-                className="h-10 rounded bg-white dark:bg-navy border border-lightGray dark:border-navy-light font-mono text-base font-bold text-navy dark:text-white active:bg-gray-100 dark:active:bg-navy-card"
-              >
-                1
-              </button>
-              <button
-                type="button"
-                onClick={() => appendDigits('2')}
-                className="h-10 rounded bg-white dark:bg-navy border border-lightGray dark:border-navy-light font-mono text-base font-bold text-navy dark:text-white active:bg-gray-100 dark:active:bg-navy-card"
-              >
-                2
-              </button>
-              <button
-                type="button"
-                onClick={() => appendDigits('3')}
-                className="h-10 rounded bg-white dark:bg-navy border border-lightGray dark:border-navy-light font-mono text-base font-bold text-navy dark:text-white active:bg-gray-100 dark:active:bg-navy-card"
-              >
-                3
-              </button>
-              <button
-                type="button"
-                onClick={handleBackspace}
-                className="h-10 rounded bg-lightGray-bg dark:bg-navy-card border border-lightGray dark:border-navy-light flex items-center justify-center text-navy dark:text-gray-200 active:bg-gray-200 dark:active:bg-navy"
-                aria-label="Backspace"
-              >
-                <Delete className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => appendDigits('4')}
-                className="h-10 rounded bg-white dark:bg-navy border border-lightGray dark:border-navy-light font-mono text-base font-bold text-navy dark:text-white active:bg-gray-100 dark:active:bg-navy-card"
-              >
-                4
-              </button>
-              <button
-                type="button"
-                onClick={() => appendDigits('5')}
-                className="h-10 rounded bg-white dark:bg-navy border border-lightGray dark:border-navy-light font-mono text-base font-bold text-navy dark:text-white active:bg-gray-100 dark:active:bg-navy-card"
-              >
-                5
-              </button>
-              <button
-                type="button"
-                onClick={() => appendDigits('6')}
-                className="h-10 rounded bg-white dark:bg-navy border border-lightGray dark:border-navy-light font-mono text-base font-bold text-navy dark:text-white active:bg-gray-100 dark:active:bg-navy-card"
-              >
-                6
-              </button>
-              <button
-                type="button"
-                onClick={handleClearActive}
-                className="h-10 rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-xs font-bold text-actionRed active:bg-red-100"
-              >
-                Clear
-              </button>
-
-              <button
-                type="button"
-                onClick={() => appendDigits('7')}
-                className="h-10 rounded bg-white dark:bg-navy border border-lightGray dark:border-navy-light font-mono text-base font-bold text-navy dark:text-white active:bg-gray-100 dark:active:bg-navy-card"
-              >
-                7
-              </button>
-              <button
-                type="button"
-                onClick={() => appendDigits('8')}
-                className="h-10 rounded bg-white dark:bg-navy border border-lightGray dark:border-navy-light font-mono text-base font-bold text-navy dark:text-white active:bg-gray-100 dark:active:bg-navy-card"
-              >
-                8
-              </button>
-              <button
-                type="button"
-                onClick={() => appendDigits('9')}
-                className="h-10 rounded bg-white dark:bg-navy border border-lightGray dark:border-navy-light font-mono text-base font-bold text-navy dark:text-white active:bg-gray-100 dark:active:bg-navy-card"
-              >
-                9
-              </button>
-              <button
-                type="button"
-                onClick={() => handleMoveRow(1)}
-                className="h-10 rounded bg-teal-subtle dark:bg-teal-subtleDark border border-teal/30 flex items-center justify-center gap-1 text-xs font-bold text-teal active:opacity-80"
-                aria-label="Next denomination"
-              >
-                <span>Next</span>
-                <CornerDownRight className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => appendDigits('00')}
-                className="h-10 rounded bg-white dark:bg-navy border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-100 dark:active:bg-navy-card"
-              >
-                00
-              </button>
-              <button
-                type="button"
-                onClick={() => appendDigits('0')}
-                className="h-10 rounded bg-white dark:bg-navy border border-lightGray dark:border-navy-light font-mono text-base font-bold text-navy dark:text-white active:bg-gray-100 dark:active:bg-navy-card"
-              >
-                0
-              </button>
-              <button
-                type="button"
-                onClick={() => handleMoveRow(-1)}
-                className="h-10 rounded bg-lightGray-bg dark:bg-navy-card border border-lightGray dark:border-navy-light flex items-center justify-center gap-0.5 text-xs font-semibold text-navy dark:text-gray-200 active:bg-gray-200 dark:active:bg-navy"
-                aria-label="Previous denomination"
-              >
-                <ChevronUp className="w-3.5 h-3.5" />
-                <span>Prev</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveDenomId(null)}
-                className="h-10 rounded bg-teal hover:bg-teal-dark text-white flex items-center justify-center gap-1 text-xs font-bold active:scale-[0.98]"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>Done</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        /* Prominent Sticky Grand Total Section at Bottom */
-        <div className="fixed bottom-14 left-0 right-0 z-30 bg-white/95 dark:bg-navy/95 backdrop-blur-md border-t border-lightGray dark:border-navy-light px-2.5 sm:px-4 py-2.5 sm:py-3 shadow-lg">
-          <div className="max-w-md mx-auto space-y-2">
-            {/* Main Total Card (Navy with crisp contrast) */}
-            <div className="bg-navy dark:bg-navy-dark rounded-lg p-2.5 sm:p-3 text-white shadow-md">
-              <div className="flex items-center justify-between">
-                {/* Total Pieces */}
-                <div>
-                  <span className="block text-[9px] sm:text-[10px] uppercase font-semibold text-gray-400 tracking-wider">
-                    Total Notes
-                  </span>
-                  <span className="font-mono text-lg sm:text-xl font-bold text-warmWhite">
-                    {formatNumberOnly(totalNotes)}
-                  </span>
-                </div>
-
-                {/* Grand Total */}
-                <div className="text-right">
-                  <span className="block text-[9px] sm:text-[10px] uppercase font-bold text-teal-light tracking-wider">
-                    Grand Total
-                  </span>
-                  <span className="font-mono text-xl sm:text-2xl font-extrabold text-emerald-400 tracking-tight">
-                    {formatCurrency(grandTotal, currencySymbol)}
-                  </span>
-                </div>
+                <span className={`font-mono font-bold text-warmWhite ${activeDenom ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'}`}>
+                  {formatNumberOnly(totalNotes)}
+                </span>
               </div>
 
-              {/* Number in words */}
-              {showNumberWords && grandTotal > 0 && (
-                <div className="mt-1.5 pt-1.5 border-t border-white/10 text-[10px] sm:text-[11px] text-gray-300 italic truncate font-sans">
-                  {numberToWords(grandTotal, currencySymbol)}
-                </div>
-              )}
+              {/* Grand Total */}
+              <div className="text-right">
+                <span className="block text-[9px] sm:text-[10px] uppercase font-bold text-teal-light tracking-wider">
+                  Grand Total
+                </span>
+                <span className={`font-mono font-extrabold text-emerald-400 tracking-tight ${activeDenom ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'}`}>
+                  {formatCurrency(grandTotal, currencySymbol)}
+                </span>
+              </div>
             </div>
 
-            {/* Action Buttons Bar */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <button
-                onClick={onOpenShare}
-                disabled={grandTotal === 0 && totalNotes === 0}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 sm:px-3 rounded bg-teal hover:bg-teal-dark active:scale-[0.98] text-white text-xs font-bold transition-all disabled:opacity-40 disabled:pointer-events-none shadow-xs"
-              >
-                <Share2 className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Share Summary</span>
-              </button>
-
-              <button
-                onClick={onOpenSaveNoteDialog}
-                disabled={grandTotal === 0 && totalNotes === 0}
-                className="flex items-center justify-center gap-1.5 py-2 px-2.5 sm:px-3 rounded border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-card hover:border-teal text-darkText dark:text-gray-200 text-xs font-semibold transition-all disabled:opacity-40 disabled:pointer-events-none shrink-0"
-                title="Save current calculation as a note"
-              >
-                <BookmarkPlus className="w-3.5 h-3.5 text-teal shrink-0" />
-                <span>Save Note</span>
-              </button>
-
-              {totalNotes > 0 && (
-                <button
-                  onClick={onResetQuantities}
-                  className="py-2 px-2 sm:px-2.5 rounded border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-card text-gray-500 hover:text-actionRed dark:hover:text-red-400 text-xs transition-colors shrink-0"
-                  title="Reset Quantities"
-                  aria-label="Clear all quantities"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+            {/* Number in words */}
+            {showNumberWords && grandTotal > 0 && (
+              <div className="mt-1 pt-1 border-t border-white/10 text-[10px] sm:text-[11px] text-gray-300 italic truncate font-sans">
+                {numberToWords(grandTotal, currencySymbol)}
+              </div>
+            )}
           </div>
+
+          {/* Action Buttons Bar (Always visible above keypad so Share/Save are 1 tap away) */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              onClick={() => {
+                setActiveDenomId(null);
+                onOpenShare();
+              }}
+              disabled={grandTotal === 0 && totalNotes === 0}
+              className="flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 sm:px-3 rounded bg-teal hover:bg-teal-dark active:scale-[0.98] text-white text-xs font-bold transition-all disabled:opacity-40 disabled:pointer-events-none shadow-xs"
+            >
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Share Summary</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setActiveDenomId(null);
+                onOpenSaveNoteDialog();
+              }}
+              disabled={grandTotal === 0 && totalNotes === 0}
+              className="flex items-center justify-center gap-1.5 py-2 px-2.5 sm:px-3 rounded border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-card hover:border-teal text-darkText dark:text-gray-200 text-xs font-semibold transition-all disabled:opacity-40 disabled:pointer-events-none shrink-0"
+              title="Save current calculation as a note"
+            >
+              <BookmarkPlus className="w-3.5 h-3.5 text-teal shrink-0" />
+              <span>Save Note</span>
+            </button>
+
+            {totalNotes > 0 && (
+              <button
+                onClick={onResetQuantities}
+                className="py-2 px-2 sm:px-2.5 rounded border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-card text-gray-500 hover:text-actionRed dark:hover:text-red-400 text-xs transition-colors shrink-0"
+                title="Reset Quantities"
+                aria-label="Clear all quantities"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Compact 4-Column Built-In Android Keypad */}
+          {activeDenom && (
+            <div className="pt-1 border-t border-lightGray dark:border-navy-light space-y-1.5" role="region" aria-label="Cash Quantity Keypad">
+              <div className="flex items-center justify-between px-1 text-[11px] font-mono text-gray-600 dark:text-gray-300">
+                <span className="font-semibold truncate">
+                  Editing: <strong className="text-navy dark:text-white">{currencySymbol}{formatNumberOnly(activeDenom.value)}</strong> × {formatNumberOnly(activeQty)}
+                </span>
+                <span className="font-bold text-totalGreen dark:text-emerald-400 shrink-0 ml-2">
+                  = {currencySymbol}{formatNumberOnly(activeDenom.value * activeQty)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1 select-none">
+                <button type="button" onClick={() => appendDigits('1')} className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card">1</button>
+                <button type="button" onClick={() => appendDigits('2')} className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card">2</button>
+                <button type="button" onClick={() => appendDigits('3')} className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card">3</button>
+                <button type="button" onClick={handleBackspace} className="h-9 rounded bg-lightGray-bg dark:bg-navy-card border border-lightGray dark:border-navy-light flex items-center justify-center text-navy dark:text-gray-200 active:bg-gray-200 dark:active:bg-navy" aria-label="Backspace">
+                  <Delete className="w-4 h-4" />
+                </button>
+
+                <button type="button" onClick={() => appendDigits('4')} className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card">4</button>
+                <button type="button" onClick={() => appendDigits('5')} className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card">5</button>
+                <button type="button" onClick={() => appendDigits('6')} className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card">6</button>
+                <button type="button" onClick={handleClearActive} className="h-9 rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-xs font-bold text-actionRed active:bg-red-100">Clear</button>
+
+                <button type="button" onClick={() => appendDigits('7')} className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card">7</button>
+                <button type="button" onClick={() => appendDigits('8')} className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card">8</button>
+                <button type="button" onClick={() => appendDigits('9')} className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card">9</button>
+                <button type="button" onClick={() => handleMoveRow(1)} className="h-9 rounded bg-teal-subtle dark:bg-teal-subtleDark border border-teal/30 flex items-center justify-center gap-1 text-xs font-bold text-teal active:opacity-80" aria-label="Next denomination">
+                  <span>Next</span>
+                  <CornerDownRight className="w-3.5 h-3.5" />
+                </button>
+
+                <button type="button" onClick={() => appendDigits('00')} className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-xs font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card">00</button>
+                <button type="button" onClick={() => appendDigits('0')} className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card">0</button>
+                <button type="button" onClick={() => handleMoveRow(-1)} className="h-9 rounded bg-lightGray-bg dark:bg-navy-card border border-lightGray dark:border-navy-light flex items-center justify-center gap-0.5 text-xs font-semibold text-navy dark:text-gray-200 active:bg-gray-200 dark:active:bg-navy" aria-label="Previous denomination">
+                  <ChevronUp className="w-3.5 h-3.5" />
+                  <span>Prev</span>
+                </button>
+                <button type="button" onClick={() => setActiveDenomId(null)} className="h-9 rounded bg-teal hover:bg-teal-dark text-white flex items-center justify-center gap-1 text-xs font-bold active:scale-[0.98]">
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Done</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 };
