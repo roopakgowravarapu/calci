@@ -1,3 +1,4 @@
+// Built-in compact Android keypad with Grand Total docked above
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Minus,
