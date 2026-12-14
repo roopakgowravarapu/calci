@@ -1,5 +1,5 @@
-import React from 'react';
-import { Moon, Sun, RotateCcw, Trash2, Calendar, ShieldCheck, Smartphone, Share2, FileCheck2, RefreshCw } from 'lucide-react';
+import React, { useState } from 'react';
+import { Moon, Sun, RotateCcw, Trash2, Calendar, Smartphone, Share2, FileCheck2, RefreshCw, Mail } from 'lucide-react';
 import { AppSettings } from '../types';
 
 interface SettingsSectionProps {
@@ -19,6 +19,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   onOpenShareApp,
   onOpenCheckUpdate,
 }) => {
+  const [showDeveloperEmail, setShowDeveloperEmail] = useState(false);
   return (
     <div className="max-w-md mx-auto w-full px-3 sm:px-4 pt-3 pb-24 space-y-3.5 min-h-[calc(100vh-3.5rem-3.5rem)]">
       {/* Share SumNote App Card */}
@@ -257,7 +258,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
               ₹
             </div>
             <div>
-              <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.4.3</h4>
+              <h4 className="text-xs font-bold text-navy dark:text-white">SumNote v1.4.4</h4>
               <p className="text-[10px] text-teal font-medium">Premium Cash Utility (INR Only)</p>
             </div>
           </div>
@@ -280,22 +281,29 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
           </div>
         </div>
 
-        <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-relaxed">
-          100% offline, privacy-first cash denomination calculator. Optimized strictly for Indian Rupees (₹) with native Android APK sharing.
-        </p>
+        <div className="mt-2.5 pt-2.5 border-t border-lightGray dark:border-navy-light space-y-1.5">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="text-gray-500 dark:text-gray-400">Developer</span>
+            <button
+              type="button"
+              onClick={() => setShowDeveloperEmail((prev) => !prev)}
+              className="font-bold text-teal hover:underline focus:outline-none"
+            >
+              Roopak
+            </button>
+          </div>
 
-        <div className="mt-2.5 pt-2.5 border-t border-lightGray dark:border-navy-light flex items-center justify-between text-[11px]">
-          <span className="text-gray-500 dark:text-gray-400">Developer</span>
-          <span className="font-bold text-navy dark:text-white">Roopak</span>
-        </div>
-
-        <div className="mt-2.5 pt-2.5 border-t border-lightGray dark:border-navy-light flex items-center justify-between text-[10px] text-gray-400">
-          <span className="flex items-center gap-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-totalGreen" /> No External Telemetry
-          </span>
-          <span className="flex items-center gap-1">
-            <Smartphone className="w-3.5 h-3.5 text-teal" /> Native Android APK
-          </span>
+          {showDeveloperEmail && (
+            <div className="flex items-center justify-end">
+              <a
+                href="mailto:roopakgowravarapu@gmail.com"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-navy dark:text-gray-200 hover:text-teal underline"
+              >
+                <Mail className="w-3 h-3 text-teal" />
+                <span>roopakgowravarapu@gmail.com</span>
+              </a>
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Smartphone, Share2, Download, Copy, Check, X, ExternalLink, AlertCircle, Loader2, MessageCircle } from 'lucide-react';
+import { Smartphone, Share2, Copy, Check, X, ExternalLink, AlertCircle, Loader2, MessageCircle } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import {
   shareApkViaWhatsApp,
@@ -68,41 +68,42 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({
     }
   };
 
-  // 3. Direct Download
+  // 3. Open Latest Release Page on Web
   const handleDownloadApk = () => {
-    try {
-      const a = document.createElement('a');
-      a.href = '/SumNote-v1.0.apk';
-      a.download = 'SumNote-v1.0.apk';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      onShowToast('success', 'Downloading SumNote APK (4.18 MB)...');
-      onClose();
-    } catch {
-      onShowToast('error', 'Failed to start APK download');
-    }
+    window.open(GITHUB_RELEASES_URL, '_blank', 'noopener,noreferrer');
+    onClose();
   };
 
   // 4. Share GitHub Releases Link
   const handleShareLink = async () => {
     const shared = await shareGitHubReleaseLink();
     if (shared) {
-      onShowToast('success', 'Shared download link');
+      onShowToast('success', 'Shared release link');
       onClose();
     } else {
-      onShowToast('info', 'Download link copied to clipboard');
+      onShowToast('info', 'Release link copied to clipboard');
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
     }
   };
 
-  // 5. Copy Link
+  // 5. Direct Copy Release Link
   const handleCopyLink = async () => {
     try {
-      await navigator.clipboard.writeText(GITHUB_RELEASES_URL);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(GITHUB_RELEASES_URL);
+      } else {
+        const input = document.createElement('textarea');
+        input.value = GITHUB_RELEASES_URL;
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        document.body.removeChild(input);
+      }
       setCopied(true);
-      onShowToast('success', 'Download link copied to clipboard!');
+      onShowToast('success', 'Latest release link copied!');
       setTimeout(() => setCopied(false), 2200);
     } catch {
       onShowToast('error', 'Failed to copy link');
@@ -204,45 +205,34 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({
             </div>
           )}
 
-          {/* Alternative Web Options */}
+          {/* Release Link Options */}
           <div className="space-y-1.5 pt-2 border-t border-lightGray dark:border-navy-light">
             <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-              Download & Link Options
+              Latest Release Link
             </span>
 
-            {/* Direct APK Download */}
+            {/* Copy Release Link */}
             <button
-              onClick={handleDownloadApk}
-              className="w-full flex items-center justify-between p-2 rounded-lg border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-darkText dark:text-gray-200 transition-colors"
+              onClick={handleCopyLink}
+              className="w-full flex items-center justify-between p-2.5 rounded-lg border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-darkText dark:text-gray-200 transition-colors"
             >
               <div className="flex items-center gap-2 text-xs font-semibold">
-                <Download className="w-3.5 h-3.5 text-teal" />
-                <span>Download SumNote.apk (4.18 MB)</span>
+                {copied ? <Check className="w-3.5 h-3.5 text-totalGreen" /> : <Copy className="w-3.5 h-3.5 text-teal" />}
+                <span>{copied ? 'Release Link Copied!' : 'Copy Release Link'}</span>
               </div>
-              <span className="text-[10px] text-gray-400">Direct</span>
+              <span className="text-[10px] text-gray-400">Latest</span>
             </button>
 
             {/* Share Release Link */}
             <button
               onClick={handleShareLink}
-              className="w-full flex items-center justify-between p-2 rounded-lg border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-darkText dark:text-gray-200 transition-colors"
+              className="w-full flex items-center justify-between p-2.5 rounded-lg border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-darkText dark:text-gray-200 transition-colors"
             >
               <div className="flex items-center gap-2 text-xs font-semibold">
                 <ExternalLink className="w-3.5 h-3.5 text-teal" />
-                <span>Share Release Download Link</span>
+                <span>Share Release Link</span>
               </div>
-              <span className="text-[10px] text-gray-400">Web</span>
-            </button>
-
-            {/* Copy Release Link */}
-            <button
-              onClick={handleCopyLink}
-              className="w-full flex items-center justify-between p-2 rounded-lg border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-darkText dark:text-gray-200 transition-colors"
-            >
-              <div className="flex items-center gap-2 text-xs font-semibold">
-                {copied ? <Check className="w-3.5 h-3.5 text-totalGreen" /> : <Copy className="w-3.5 h-3.5 text-gray-500" />}
-                <span>{copied ? 'Link Copied!' : 'Copy Release Link'}</span>
-              </div>
+              <span className="text-[10px] text-gray-400">Share</span>
             </button>
           </div>
         </div>
