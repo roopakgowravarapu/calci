@@ -270,9 +270,9 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
       </div>
 
       {/* About SumNote Footer (v1.4.5 layout + What's New row) */}
-      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light p-3.5 sm:p-4 shadow-2xs">
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light p-3 sm:p-4 shadow-2xs">
+        <div className="flex items-center justify-between gap-1.5 mb-2">
+          <div className="flex items-center gap-2 min-w-0">
             <div className="w-7 h-7 rounded bg-navy dark:bg-teal flex items-center justify-center text-white font-bold text-xs shrink-0">
               ₹
             </div>
@@ -280,13 +280,13 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
               <h4 className="text-xs font-bold text-navy dark:text-white leading-tight truncate">
                 SumNote v{currentVersion}
               </h4>
-              <p className="text-[10px] text-teal font-medium truncate">
+              <p className="text-[9.5px] min-[390px]:text-[10px] tracking-tight text-teal font-medium leading-tight">
                 Premium Cash Utility (INR Only)
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={onCheckForUpdates}

@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "versionName": "1.4.8",
+      "versionCode": 22,
+      "releaseDate": "2026-12-25",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.4.8/SumNote-v1.4.8.apk",
+      "changelog": [
+        "Added dynamic GitHub Release changelog and APK download size resolution on Android native update checks.",
+        "Updated the startup and Check Updates pop-up layout to show version-specific What's New bullet notes, download size, Later, and Update Now actions.",
+        "Triggered automatic startup update detection immediately on root initialization before notification prompts."
+      ]
+    },
+    {
       "versionName": "1.4.7",
       "versionCode": 21,
       "releaseDate": "2026-12-25",

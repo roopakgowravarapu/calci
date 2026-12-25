@@ -1,9 +1,9 @@
 import React from 'react';
 import {
-  RefreshCw,
   Download,
   AlertCircle,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import { UpdateCheckResult, formatBytes } from '../utils/appUpdater';
 
@@ -18,7 +18,8 @@ interface UpdateModalProps {
 }
 
 /**
- * Compact startup & notification pop-up displayed when a newer published version is available.
+ * Single reusable update pop-up shown automatically on startup when an update is detected
+ * and opened manually when the user presses Check Updates in Settings.
  */
 export const UpdateModal: React.FC<UpdateModalProps> = ({
   isOpen,
@@ -31,6 +32,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 }) => {
   if (!isOpen || !result || !result.updateAvailable) return null;
 
+  const sizeText = formatBytes(result.assetSizeBytes);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
@@ -42,92 +45,75 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         aria-modal="true"
         aria-labelledby="update-modal-title"
       >
-        {/* Compact Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-lightGray dark:border-navy-light bg-warmWhite dark:bg-navy-dark">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded bg-teal-subtle dark:bg-teal-subtleDark text-teal flex items-center justify-center shrink-0">
-              <RefreshCw className={`w-4 h-4 ${isDownloading ? 'animate-spin' : ''}`} />
+        {/* Header matching clean native utility pop-up */}
+        <div className="flex items-start justify-between px-4 py-3.5 border-b border-lightGray dark:border-navy-light">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded bg-teal-subtle dark:bg-teal-subtleDark text-teal flex items-center justify-center shrink-0">
+              {isDownloading ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
             </div>
-            <h2 id="update-modal-title" className="text-sm font-bold text-navy dark:text-white">
-              New update available
-            </h2>
+            <div className="min-w-0">
+              <h2
+                id="update-modal-title"
+                className="text-sm font-bold text-navy dark:text-white leading-tight"
+              >
+                New Update Available
+              </h2>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 font-mono truncate mt-0.5">
+                v{result.currentVersion} → v{result.latestVersion}
+                {sizeText ? ` • ${sizeText}` : ''}
+              </p>
+            </div>
           </div>
 
           {!isDownloading && (
             <button
               type="button"
               onClick={onLater}
-              className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded"
-              aria-label="Dismiss for now"
+              className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded shrink-0"
+              aria-label="Close"
             >
               <X className="w-4 h-4" />
             </button>
           )}
         </div>
 
-        {/* Body */}
-        <div className="p-4 space-y-3">
-          {/* Version & Date Metadata */}
-          <div className="grid grid-cols-3 gap-2 p-2.5 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light text-[11px]">
-            <div>
-              <span className="block text-[10px] text-gray-500 dark:text-gray-400">
-                Installed
+        {/* Version-specific What's New Changelog */}
+        <div className="px-4 py-3.5 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold text-navy dark:text-white">
+              What&apos;s New
+            </h3>
+            {result.releaseDate && (
+              <span className="text-[10px] text-gray-500 dark:text-gray-400">
+                {result.releaseDate}
               </span>
-              <span className="font-mono font-bold text-navy dark:text-white">
-                v{result.currentVersion}
-              </span>
-            </div>
-            <div>
-              <span className="block text-[10px] text-gray-500 dark:text-gray-400">
-                Latest
-              </span>
-              <span className="font-mono font-bold text-teal dark:text-teal-light">
-                v{result.latestVersion}
-              </span>
-            </div>
-            <div className="text-right">
-              <span className="block text-[10px] text-gray-500 dark:text-gray-400">
-                Released
-              </span>
-              <span className="font-medium text-navy dark:text-gray-200">
-                {result.releaseDate || 'Available'}
-              </span>
-            </div>
+            )}
           </div>
 
-          {/* Scrollable Version-Specific What's New */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                What&apos;s new in v{result.latestVersion}
-              </h3>
-              {result.assetSizeBytes && (
-                <span className="text-[10px] font-mono text-gray-500 dark:text-gray-400">
-                  {formatBytes(result.assetSizeBytes)}
-                </span>
-              )}
-            </div>
-
-            <div className="max-h-36 overflow-y-auto p-2.5 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light">
-              {result.changelog.length > 0 ? (
-                <ul className="space-y-1 text-xs text-darkText dark:text-gray-200 list-disc pl-4">
-                  {result.changelog.map((item, idx) => (
-                    <li key={idx} className="leading-snug">
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-gray-600 dark:text-gray-300 leading-snug">
-                  SumNote v{result.latestVersion} update package is ready to install.
-                </p>
-              )}
-            </div>
+          <div className="max-h-40 overflow-y-auto pr-1">
+            {result.changelog.length > 0 ? (
+              <ul className="space-y-1.5 text-xs text-darkText dark:text-gray-200">
+                {result.changelog.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2 leading-relaxed">
+                    <span className="text-navy dark:text-teal-light font-bold leading-relaxed">•</span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+                SumNote v{result.latestVersion} is ready to download and install.
+              </p>
+            )}
           </div>
 
-          {/* Download Progress */}
+          {/* Live Download Progress */}
           {isDownloading && (
-            <div className="space-y-1.5 pt-0.5">
+            <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between text-xs font-semibold text-navy dark:text-white">
                 <span>Downloading update...</span>
                 <span className="font-mono text-teal">{downloadProgress}%</span>
@@ -139,7 +125,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 />
               </div>
               <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                The Android installer will open once download completes.
+                The Android package installer will open automatically once finished.
               </p>
             </div>
           )}
@@ -153,28 +139,27 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               </p>
             </div>
           )}
-
-          {/* Actions: Later & Update Now */}
-          {!isDownloading && (
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={onLater}
-                className="py-2 px-3 rounded border border-lightGray-border dark:border-navy-light text-xs font-semibold text-darkText dark:text-gray-200 hover:border-teal transition-colors"
-              >
-                Later
-              </button>
-              <button
-                type="button"
-                onClick={onUpdateNow}
-                className="py-2 px-3 rounded bg-teal hover:bg-teal-dark active:scale-[0.98] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Update Now</span>
-              </button>
-            </div>
-          )}
         </div>
+
+        {/* Bottom Buttons: Later & Update Now */}
+        {!isDownloading && (
+          <div className="grid grid-cols-2 gap-2.5 px-4 py-3 border-t border-lightGray dark:border-navy-light bg-warmWhite/40 dark:bg-navy-dark/40">
+            <button
+              type="button"
+              onClick={onLater}
+              className="py-2 px-3 rounded border border-lightGray-border dark:border-navy-light text-xs font-semibold text-navy dark:text-gray-200 hover:border-teal transition-colors"
+            >
+              Later
+            </button>
+            <button
+              type="button"
+              onClick={onUpdateNow}
+              className="py-2 px-3 rounded bg-teal hover:bg-teal-dark active:scale-[0.98] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+            >
+              <span>Update Now</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

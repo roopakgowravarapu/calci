@@ -30,8 +30,12 @@ export interface UpdateProgressEvent {
 interface AppUpdatePluginInterface {
   getInstalledVersion(): Promise<InstalledVersionInfo>;
   consumePendingUpdateIntent(): Promise<{ openUpdate: boolean }>;
-  fetchReleaseCatalog(options: { repo: string }): Promise<unknown>;
+  fetchReleaseCatalog(options: { repo: string }): Promise<{
+    releases?: unknown[];
+    resolvedAssetSizeBytes?: number;
+  }>;
   downloadAndInstallApk(options: { url: string }): Promise<void>;
+  checkNotificationPermission(): Promise<{ granted: boolean }>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
   showUpdateNotification(options: {
     version: string;
@@ -41,6 +45,8 @@ interface AppUpdatePluginInterface {
   checkLatestRelease(options: { repo: string }): Promise<{
     tagName: string;
     latestVersion: string;
+    releaseDate?: string;
+    releaseBody?: string;
     downloadUrl: string;
     assetSizeBytes: number;
   }>;
@@ -53,7 +59,7 @@ interface AppUpdatePluginInterface {
 const NativeAppUpdate = registerPlugin<AppUpdatePluginInterface>('AppUpdate');
 
 export const DEFAULT_GITHUB_REPO = 'roopakgowravarapu/calci';
-export const FALLBACK_APP_VERSION = '1.4.7';
+export const FALLBACK_APP_VERSION = '1.4.8';
 const REPO_STORAGE_KEY = 'sumnote_update_repo';
 
 export { compareVersions };
@@ -154,19 +160,20 @@ export interface UpdateCheckOverrides {
   remoteCatalog?: unknown;
   isNative?: boolean;
   fetchFn?: typeof fetch;
+  nativePlugin?: AppUpdatePluginInterface;
 }
 
 function parseChangelogFromGitHubBody(rawBody: string): string[] {
   return (rawBody || '')
     .split(/\r?\n/)
-    .filter((line) => !/full changelog/i.test(line))
+    .filter((line) => !/full changelog/i.test(line) && !/^\*\*what'?s new in version/i.test(line.trim()))
     .map((line) =>
       line
         .replace(/^\s*[-*•]\s*/, '')
         .replace(/https?:\/\/\S+/gi, '')
         .trim()
     )
-    .filter((line) => line.length > 0);
+    .filter((line) => line.length > 0 && !/^what'?s new in version/i.test(line));
 }
 
 function buildResult(
@@ -245,45 +252,54 @@ export async function checkForAppUpdate(
 
   const repo = getUpdateRepo();
   const isNative = overrides?.isNative ?? Capacitor.isNativePlatform();
+  const nativeBridge = overrides?.nativePlugin ?? NativeAppUpdate;
   const bundledCatalog = getBundledReleaseCatalog();
 
-  // 2. Native Android path: prefer remote centralized releases.json, fallback to GitHub Release redirect
+  // 2. Native Android path: prefer remote centralized releases.json, fallback to GitHub Release tag/API/HTML
   if (isNative) {
     try {
-      const rawCatalog = await NativeAppUpdate.fetchReleaseCatalog({ repo });
+      const rawCatalog = await nativeBridge.fetchReleaseCatalog({ repo });
       const catalog = normalizeReleaseCatalog(rawCatalog);
       const latestPublished = getLatestPublishedRelease(catalog);
       if (latestPublished) {
-        return buildResult(installed, latestPublished, catalog, 'remote-catalog');
+        const resolvedSize =
+          typeof rawCatalog?.resolvedAssetSizeBytes === 'number' &&
+          rawCatalog.resolvedAssetSizeBytes > 0
+            ? rawCatalog.resolvedAssetSizeBytes
+            : null;
+        return buildResult(
+          installed,
+          latestPublished,
+          catalog,
+          'remote-catalog',
+          resolvedSize
+        );
       }
     } catch {
-      // Remote releases.json not yet available or offline; try native release redirect
+      // Remote releases.json unreachable or offline; fall back to GitHub Release check
     }
 
     try {
-      const nativeRes = await NativeAppUpdate.checkLatestRelease({ repo });
+      const nativeRes = await nativeBridge.checkLatestRelease({ repo });
       const latestVersion = (nativeRes.latestVersion || installed.versionName).replace(/^v/i, '');
+      const parsedBodyChangelog = parseChangelogFromGitHubBody(nativeRes.releaseBody || '');
       const catalogMatch = findReleaseByVersion(latestVersion, bundledCatalog);
 
-      const fallbackEntry: ReleaseMetadataEntry = catalogMatch
-        ? {
-            ...catalogMatch,
-            downloadUrl: nativeRes.downloadUrl || catalogMatch.downloadUrl,
-            assetSizeBytes:
-              nativeRes.assetSizeBytes > 0
-                ? nativeRes.assetSizeBytes
-                : catalogMatch.assetSizeBytes,
-          }
-        : {
-            versionName: latestVersion,
-            versionCode: 0,
-            releaseDate: '',
-            status: 'published',
-            changelog: [],
-            downloadUrl: nativeRes.downloadUrl || '',
-            assetSizeBytes:
-              nativeRes.assetSizeBytes > 0 ? nativeRes.assetSizeBytes : undefined,
-          };
+      const fallbackEntry: ReleaseMetadataEntry = {
+        versionName: latestVersion,
+        versionCode: catalogMatch?.versionCode ?? 0,
+        releaseDate: nativeRes.releaseDate || catalogMatch?.releaseDate || '',
+        status: 'published',
+        changelog:
+          parsedBodyChangelog.length > 0
+            ? parsedBodyChangelog
+            : catalogMatch?.changelog || [],
+        downloadUrl: nativeRes.downloadUrl || catalogMatch?.downloadUrl || '',
+        assetSizeBytes:
+          nativeRes.assetSizeBytes > 0
+            ? nativeRes.assetSizeBytes
+            : catalogMatch?.assetSizeBytes,
+      };
 
       return buildResult(
         installed,
@@ -408,7 +424,8 @@ export function formatBytes(bytes: number | null | undefined): string {
 }
 
 export async function notifyIfUpdateAvailable(
-  res: UpdateCheckResult
+  res: UpdateCheckResult,
+  options?: { promptForPermission?: boolean }
 ): Promise<boolean> {
   if (!Capacitor.isNativePlatform() || !res.updateAvailable) {
     return false;
@@ -420,7 +437,9 @@ export async function notifyIfUpdateAvailable(
   }
 
   try {
-    const perm = await NativeAppUpdate.requestNotificationPermission();
+    const perm = options?.promptForPermission
+      ? await NativeAppUpdate.requestNotificationPermission()
+      : await NativeAppUpdate.checkNotificationPermission();
     if (!perm?.granted) {
       return false;
     }

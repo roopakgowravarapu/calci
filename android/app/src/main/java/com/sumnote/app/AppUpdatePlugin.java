@@ -31,8 +31,12 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 @CapacitorPlugin(
     name = "AppUpdate",
@@ -85,15 +89,44 @@ public class AppUpdatePlugin extends Plugin {
         String repo = call.getString("repo", "roopakgowravarapu/calci");
         new Thread(() -> {
             try {
-                // Resolve latest commit SHA via Atom feed to avoid GitHub API 60/hr limit and CDN lag
-                String atom = readUrlString("https://github.com/" + repo + "/commits/main.atom?t=" + System.currentTimeMillis());
-                Matcher m = Pattern.compile("Commit/([0-9a-f]{40})").matcher(atom);
-                String jsonUrl = m.find()
-                    ? "https://raw.githubusercontent.com/" + repo + "/" + m.group(1) + "/releases.json"
-                    : "https://raw.githubusercontent.com/" + repo + "/main/releases.json?t=" + System.currentTimeMillis();
+                String jsonBody = null;
+                try {
+                    // Resolve latest commit SHA via Atom feed to avoid GitHub API limits and CDN cache
+                    String atom = readUrlString("https://github.com/" + repo + "/commits/main.atom?t=" + System.currentTimeMillis());
+                    String sha = extractCommitShaFromAtom(atom);
+                    String jsonUrl = sha != null
+                        ? "https://raw.githubusercontent.com/" + repo + "/" + sha + "/releases.json"
+                        : "https://raw.githubusercontent.com/" + repo + "/main/releases.json?t=" + System.currentTimeMillis();
+                    jsonBody = readUrlString(jsonUrl);
+                } catch (Exception primaryErr) {
+                    jsonBody = readUrlString("https://raw.githubusercontent.com/" + repo + "/main/releases.json?t=" + System.currentTimeMillis());
+                }
 
-                String jsonBody = readUrlString(jsonUrl);
                 JSObject ret = new JSObject(jsonBody);
+
+                // Resolve live APK size for the newest published release when missing in releases.json
+                try {
+                    JSONArray releases = ret.optJSONArray("releases");
+                    if (releases != null) {
+                        for (int i = 0; i < releases.length(); i++) {
+                            JSONObject entry = releases.optJSONObject(i);
+                            if (entry != null && "published".equalsIgnoreCase(entry.optString("status", ""))) {
+                                long existingSize = entry.optLong("assetSizeBytes", 0);
+                                String dlUrl = entry.optString("downloadUrl", "");
+                                if (existingSize <= 0 && !dlUrl.isEmpty()) {
+                                    long resolvedSize = resolveUrlSize(dlUrl);
+                                    if (resolvedSize > 0) {
+                                        ret.put("resolvedAssetSizeBytes", resolvedSize);
+                                        entry.put("assetSizeBytes", resolvedSize);
+                                    }
+                                }
+                                break;
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+
                 call.resolve(ret);
             } catch (Exception e) {
                 call.reject("Failed to fetch release catalog: " + e.getMessage(), e);
@@ -212,6 +245,18 @@ public class AppUpdatePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void checkNotificationPermission(PluginCall call) {
+        boolean granted = true;
+        if (Build.VERSION.SDK_INT >= 33) {
+            granted = ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED;
+        }
+        JSObject ret = new JSObject();
+        ret.put("granted", granted);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void requestNotificationPermission(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 33) {
             if (getPermissionState("notifications") != PermissionState.GRANTED) {
@@ -304,14 +349,116 @@ public class AppUpdatePlugin extends Plugin {
         }
     }
 
+    static String extractCommitShaFromAtom(String atomXml) {
+        if (atomXml == null) return null;
+        Matcher m = Pattern.compile("Commit/([0-9a-f]{40})").matcher(atomXml);
+        return m.find() ? m.group(1) : null;
+    }
+
+    static String decodeBasicHtmlEntities(String text) {
+        if (text == null) return "";
+        return text
+            .replace("&amp;", "&")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&quot;", "\"")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&nbsp;", " ");
+    }
+
+    static String extractReleaseNotesFromHtml(String html) {
+        if (html == null || html.isEmpty()) return "";
+
+        Matcher containerMatcher = Pattern.compile(
+            "<div[^>]*data-test-selector=\"body-content\"[^>]*>([\\s\\S]*?)</div>",
+            Pattern.CASE_INSENSITIVE
+        ).matcher(html);
+        if (!containerMatcher.find()) {
+            containerMatcher = Pattern.compile(
+                "<div[^>]*class=\"[^\"]*markdown-body[^\"]*\"[^>]*>([\\s\\S]*?)</div>",
+                Pattern.CASE_INSENSITIVE
+            ).matcher(html);
+            if (!containerMatcher.find()) {
+                return "";
+            }
+        }
+
+        String block = containerMatcher.group(1);
+        List<String> lines = new ArrayList<>();
+
+        Matcher liMatcher = Pattern.compile("<li[^>]*>([\\s\\S]*?)</li>", Pattern.CASE_INSENSITIVE).matcher(block);
+        while (liMatcher.find()) {
+            String cleaned = decodeBasicHtmlEntities(liMatcher.group(1).replaceAll("<[^>]+>", " "))
+                .replaceAll("\\s+", " ")
+                .trim();
+            if (!cleaned.isEmpty()) {
+                lines.add(cleaned);
+            }
+        }
+
+        if (lines.isEmpty()) {
+            Matcher pMatcher = Pattern.compile("<p[^>]*>([\\s\\S]*?)</p>", Pattern.CASE_INSENSITIVE).matcher(block);
+            while (pMatcher.find()) {
+                String cleaned = decodeBasicHtmlEntities(pMatcher.group(1).replaceAll("<[^>]+>", " "))
+                    .replaceAll("\\s+", " ")
+                    .trim();
+                if (!cleaned.isEmpty() && !cleaned.toLowerCase().startsWith("what's new in")) {
+                    lines.add(cleaned);
+                }
+            }
+        }
+
+        return String.join("\n", lines);
+    }
+
+    private static long resolveUrlSize(String startUrl) {
+        if (startUrl == null || startUrl.trim().isEmpty()) return 0;
+        String currentUrl = startUrl;
+        for (int i = 0; i < 6; i++) {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(currentUrl);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("HEAD");
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(6000);
+                conn.setRequestProperty("User-Agent", "SumNote-Android-Updater");
+                int status = conn.getResponseCode();
+                if (status == HttpURLConnection.HTTP_MOVED_TEMP
+                        || status == HttpURLConnection.HTTP_MOVED_PERM
+                        || status == 307
+                        || status == 308) {
+                    String nextLoc = conn.getHeaderField("Location");
+                    if (nextLoc == null || nextLoc.isEmpty()) break;
+                    currentUrl = nextLoc.startsWith("http")
+                        ? nextLoc
+                        : (url.getProtocol() + "://" + url.getHost() + nextLoc);
+                    continue;
+                }
+                if (status >= 200 && status < 300) {
+                    long len = conn.getContentLengthLong();
+                    if (len > 0) return len;
+                }
+                break;
+            } catch (Exception ignored) {
+                break;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        return 0;
+    }
+
     private String readUrlString(String urlStr) throws Exception {
         HttpURLConnection conn = null;
         try {
             URL url = new URL(urlStr);
             conn = (HttpURLConnection) url.openConnection();
             conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(6000);
-            conn.setReadTimeout(6000);
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
             conn.setUseCaches(false);
             conn.setRequestProperty("User-Agent", "SumNote-Android");
             conn.setRequestProperty("Cache-Control", "no-cache");
@@ -359,7 +506,6 @@ public class AppUpdatePlugin extends Plugin {
         String repo = call.getString("repo", "roopakgowravarapu/calci");
         new Thread(() -> {
             HttpURLConnection conn = null;
-            HttpURLConnection headConn = null;
             try {
                 // Follow redirect from /releases/latest to /releases/tag/vX.Y.Z (no API rate limit)
                 String currentUrl = "https://github.com/" + repo + "/releases/latest";
@@ -393,27 +539,61 @@ public class AppUpdatePlugin extends Plugin {
                 String tagName = tagMatcher.group(1);
                 String version = tagName.replaceFirst("^[vV]", "");
                 String downloadUrl = "https://github.com/" + repo + "/releases/download/" + tagName + "/SumNote-" + tagName + ".apk";
-
-                // Optional HEAD request to get APK size
+                String releaseBody = "";
+                String releaseDate = "";
                 long assetSize = 0;
+
+                // Try GitHub Releases API for tag metadata (body, published_at, APK asset size)
                 try {
-                    URL dlUrl = new URL(downloadUrl);
-                    headConn = (HttpURLConnection) dlUrl.openConnection();
-                    headConn.setRequestMethod("HEAD");
-                    headConn.setInstanceFollowRedirects(true);
-                    headConn.setConnectTimeout(5000);
-                    headConn.setReadTimeout(5000);
-                    headConn.setRequestProperty("User-Agent", "SumNote-Android");
-                    long len = headConn.getContentLengthLong();
-                    if (len > 0) assetSize = len;
+                    String apiJson = readUrlString("https://api.github.com/repos/" + repo + "/releases/tags/" + tagName);
+                    JSONObject relObj = new JSONObject(apiJson);
+                    if (!relObj.optBoolean("draft", false) && !relObj.optBoolean("prerelease", false)) {
+                        releaseBody = relObj.optString("body", "");
+                        String pubAt = relObj.optString("published_at", "");
+                        if (pubAt.length() >= 10) {
+                            releaseDate = pubAt.substring(0, 10);
+                        }
+                        JSONArray assets = relObj.optJSONArray("assets");
+                        if (assets != null) {
+                            for (int i = 0; i < assets.length(); i++) {
+                                JSONObject asset = assets.optJSONObject(i);
+                                if (asset != null && asset.optString("name", "").toLowerCase().endsWith(".apk")) {
+                                    String assetUrl = asset.optString("browser_download_url", "");
+                                    if (!assetUrl.isEmpty()) downloadUrl = assetUrl;
+                                    long sz = asset.optLong("size", 0);
+                                    if (sz > 0) assetSize = sz;
+                                    break;
+                                }
+                            }
+                        }
+                    }
                 } catch (Exception ignored) {
-                } finally {
-                    if (headConn != null) headConn.disconnect();
+                }
+
+                // Fallback to GitHub Release HTML page if API rate-limited or failed
+                if (releaseBody.trim().isEmpty()) {
+                    try {
+                        String releaseHtml = readUrlString("https://github.com/" + repo + "/releases/tag/" + tagName);
+                        releaseBody = extractReleaseNotesFromHtml(releaseHtml);
+                        if (releaseDate.isEmpty()) {
+                            Matcher dateMatcher = Pattern.compile("datetime=\"(\\d{4}-\\d{2}-\\d{2})").matcher(releaseHtml);
+                            if (dateMatcher.find()) {
+                                releaseDate = dateMatcher.group(1);
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+
+                if (assetSize <= 0) {
+                    assetSize = resolveUrlSize(downloadUrl);
                 }
 
                 JSObject ret = new JSObject();
                 ret.put("tagName", tagName);
                 ret.put("latestVersion", version);
+                ret.put("releaseDate", releaseDate);
+                ret.put("releaseBody", releaseBody);
                 ret.put("downloadUrl", downloadUrl);
                 ret.put("assetSizeBytes", assetSize);
                 call.resolve(ret);

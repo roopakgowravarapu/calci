@@ -197,11 +197,19 @@ export const App: React.FC = () => {
     setActiveAnnouncement(null);
   }, [activeAnnouncement]);
 
-  // Perform update check (startup, throttled foreground resume, or manual in Settings)
+  // Perform update check (startup, throttled foreground resume, or manual Check Updates)
   const runUpdateCheck = useCallback(
-    async (options?: { manual?: boolean; forceOpenIfAvailable?: boolean }) => {
+    async (options?: {
+      manual?: boolean;
+      forceOpenIfAvailable?: boolean;
+      checkNotificationIntent?: boolean;
+    }) => {
       const manual = Boolean(options?.manual);
-      const forceOpen = Boolean(options?.forceOpenIfAvailable);
+      const openedFromNotif = options?.checkNotificationIntent
+        ? await consumePendingNotificationOpen()
+        : false;
+      const forceOpen = Boolean(options?.forceOpenIfAvailable) || openedFromNotif;
+
       if (isCheckingUpdateRef.current) return;
       if (!manual && !forceOpen && !shouldCheckOnResume(lastUpdateCheckAtRef.current, Date.now(), false)) {
         return;
@@ -223,11 +231,11 @@ export const App: React.FC = () => {
         setUpdateError(null);
 
         if (res.updateAvailable) {
-          if (Capacitor.isNativePlatform()) {
-            notifyIfUpdateAvailable(res).catch(() => {});
-          }
           if (manual || shouldShowStartupUpdatePopup(res, dismissedUpdateVersionRef.current, forceOpen)) {
             setIsUpdatePopupOpen(true);
+          }
+          if (Capacitor.isNativePlatform()) {
+            notifyIfUpdateAvailable(res).catch(() => {});
           }
         } else {
           setIsUpdatePopupOpen(false);
@@ -249,21 +257,9 @@ export const App: React.FC = () => {
     [showToast]
   );
 
-  // Startup & foreground resume update detection (no artificial startup delay)
+  // Startup & foreground resume update detection (global root level, no artificial delay)
   useEffect(() => {
-    let active = true;
-
-    const initStartupCheck = async () => {
-      const installed = await getCurrentAppVersion();
-      if (!active) return;
-      setCurrentVersion(installed.versionName);
-
-      const openedFromNotif = await consumePendingNotificationOpen();
-      if (!active) return;
-      runUpdateCheck({ forceOpenIfAvailable: openedFromNotif });
-    };
-
-    initStartupCheck();
+    runUpdateCheck({ checkNotificationIntent: true });
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
@@ -274,16 +270,14 @@ export const App: React.FC = () => {
 
     let stateListener: Promise<{ remove: () => Promise<void> }> | null = null;
     if (Capacitor.isNativePlatform()) {
-      stateListener = CapApp.addListener('appStateChange', async ({ isActive }) => {
+      stateListener = CapApp.addListener('appStateChange', ({ isActive }) => {
         if (isActive) {
-          const openedFromNotif = await consumePendingNotificationOpen();
-          runUpdateCheck({ forceOpenIfAvailable: openedFromNotif });
+          runUpdateCheck({ checkNotificationIntent: true });
         }
       });
     }
 
     return () => {
-      active = false;
       document.removeEventListener('visibilitychange', handleVisibility);
       if (stateListener) {
         stateListener.then((sub) => sub.remove()).catch(() => {});
@@ -298,6 +292,9 @@ export const App: React.FC = () => {
     }
     setUpdateError(null);
     setIsUpdatePopupOpen(false);
+    if (Capacitor.isNativePlatform() && updateResult?.updateAvailable) {
+      notifyIfUpdateAvailable(updateResult, { promptForPermission: true }).catch(() => {});
+    }
   }, [isDownloadingUpdate, updateResult]);
 
   const handleUpdateNow = useCallback(async () => {
