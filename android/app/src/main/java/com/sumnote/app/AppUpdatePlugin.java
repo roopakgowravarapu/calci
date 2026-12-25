@@ -63,6 +63,45 @@ public class AppUpdatePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void consumePendingUpdateIntent(PluginCall call) {
+        boolean openUpdate = false;
+        try {
+            if (getActivity() != null && getActivity().getIntent() != null) {
+                Intent intent = getActivity().getIntent();
+                openUpdate = intent.getBooleanExtra("open_update", false);
+                if (openUpdate) {
+                    intent.removeExtra("open_update");
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        JSObject ret = new JSObject();
+        ret.put("openUpdate", openUpdate);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void fetchReleaseCatalog(PluginCall call) {
+        String repo = call.getString("repo", "roopakgowravarapu/calci");
+        new Thread(() -> {
+            try {
+                // Resolve latest commit SHA via Atom feed to avoid GitHub API 60/hr limit and CDN lag
+                String atom = readUrlString("https://github.com/" + repo + "/commits/main.atom?t=" + System.currentTimeMillis());
+                Matcher m = Pattern.compile("Commit/([0-9a-f]{40})").matcher(atom);
+                String jsonUrl = m.find()
+                    ? "https://raw.githubusercontent.com/" + repo + "/" + m.group(1) + "/releases.json"
+                    : "https://raw.githubusercontent.com/" + repo + "/main/releases.json?t=" + System.currentTimeMillis();
+
+                String jsonBody = readUrlString(jsonUrl);
+                JSObject ret = new JSObject(jsonBody);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Failed to fetch release catalog: " + e.getMessage(), e);
+            }
+        }).start();
+    }
+
+    @PluginMethod
     public void downloadAndInstallApk(PluginCall call) {
         String downloadUrl = call.getString("url");
         if (downloadUrl == null || downloadUrl.trim().isEmpty()) {

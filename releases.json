@@ -1,0 +1,85 @@
+{
+  "releases": [
+    {
+      "versionName": "1.4.6",
+      "versionCode": 20,
+      "releaseDate": "2026-12-25",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.4.6/SumNote-v1.4.6.apk",
+      "changelog": [
+        "Redesigned the denomination Add/Remove pop-up into a compact overlay anchored beside the selected row.",
+        "Reused the single 4-column calculator keyboard across normal quantity entry and Add/Remove adjustments without opening the system keyboard.",
+        "Locked Android orientation permanently to portrait across all screens, pop-ups, and splash screen.",
+        "Added automatic startup and throttled foreground update detection with a compact update pop-up and version-specific changelogs.",
+        "Upgraded the Settings App Updates section with live version status, What's New notes, and direct Update Now installation."
+      ]
+    },
+    {
+      "versionName": "1.4.5",
+      "versionCode": 19,
+      "releaseDate": "2026-12-24",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.4.5/SumNote-v1.4.5.apk",
+      "changelog": [
+        "Added a batch + adjust button beside each denomination quantity box.",
+        "Automatically disabled batch adjustment when the denomination quantity is 0.",
+        "Enabled fast add and subtract note adjustments with live total recalculation."
+      ]
+    },
+    {
+      "versionName": "1.4.4",
+      "versionCode": 18,
+      "releaseDate": "2026-12-14",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.4.4/SumNote-v1.4.4.apk",
+      "changelog": [
+        "Simplified the About SumNote card inside Settings.",
+        "Added tappable Developer attribution to reveal the support email address.",
+        "Added a direct Copy Release Link option in the Share SumNote App modal."
+      ]
+    },
+    {
+      "versionName": "1.4.3",
+      "versionCode": 17,
+      "releaseDate": "2026-12-13",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.4.3/SumNote-v1.4.3.apk",
+      "changelog": [
+        "Kept Grand Total, Total Notes, Share Summary, and Save Note docked above the keypad while typing.",
+        "Preserved one-tap sharing access even when entering denomination counts."
+      ]
+    },
+    {
+      "versionName": "1.4.2",
+      "versionCode": 16,
+      "releaseDate": "2026-12-13",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.4.2/SumNote-v1.4.2.apk",
+      "changelog": [
+        "Added the compact built-in 4-column numeric keypad so the native keyboard does not cover cash rows.",
+        "Added Next, Prev, Clear, Backspace, 00, and Done controls with auto-scroll to active rows.",
+        "Added Developer attribution in Settings."
+      ]
+    },
+    {
+      "versionName": "1.4.1",
+      "versionCode": 15,
+      "releaseDate": "2026-12-09",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.4.1/SumNote-v1.4.1.apk",
+      "changelog": [
+        "Added support for editable announcement labels and inline links inside announcement text."
+      ]
+    },
+    {
+      "versionName": "1.4.0",
+      "versionCode": 14,
+      "releaseDate": "2026-12-09",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.4.0/SumNote-v1.4.0.apk",
+      "changelog": [
+        "Added live announcement support with customizable typography, alignment, and dismissal frequency."
+      ]
+    }
+  ]
+}

@@ -1,4 +1,20 @@
 import { registerPlugin, Capacitor, PluginListenerHandle } from '@capacitor/core';
+import { ReleaseMetadataEntry } from '../types';
+import {
+  compareVersions,
+  findReleaseByVersion,
+  formatReleaseDate,
+  getBundledReleaseCatalog,
+  getLatestPublishedRelease,
+  isReleaseNewerThanInstalled,
+  normalizeReleaseCatalog,
+} from './releaseMetadata';
+import {
+  NOTIFIED_VERSION_STORAGE_KEY,
+  reconcileNotifiedVersion,
+  shouldSendUpdateNotification,
+  StorageLike,
+} from './updateLifecycle';
 
 export interface InstalledVersionInfo {
   versionName: string;
@@ -13,6 +29,8 @@ export interface UpdateProgressEvent {
 
 interface AppUpdatePluginInterface {
   getInstalledVersion(): Promise<InstalledVersionInfo>;
+  consumePendingUpdateIntent(): Promise<{ openUpdate: boolean }>;
+  fetchReleaseCatalog(options: { repo: string }): Promise<unknown>;
   downloadAndInstallApk(options: { url: string }): Promise<void>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
   showUpdateNotification(options: {
@@ -35,126 +53,289 @@ interface AppUpdatePluginInterface {
 const NativeAppUpdate = registerPlugin<AppUpdatePluginInterface>('AppUpdate');
 
 export const DEFAULT_GITHUB_REPO = 'roopakgowravarapu/calci';
-export const FALLBACK_APP_VERSION = '1.4.5';
+export const FALLBACK_APP_VERSION = '1.4.6';
 const REPO_STORAGE_KEY = 'sumnote_update_repo';
 
-export function getUpdateRepo(): string {
+export { compareVersions };
+
+function getSafeStorage(): StorageLike | null {
   try {
-    const saved = localStorage.getItem(REPO_STORAGE_KEY);
-    if (saved && saved.trim().includes('/')) {
-      return saved.trim();
+    if (typeof localStorage !== 'undefined') {
+      return localStorage;
     }
   } catch {
     // ignore storage errors
+  }
+  return null;
+}
+
+export function getUpdateRepo(): string {
+  const store = getSafeStorage();
+  if (store) {
+    try {
+      const saved = store.getItem(REPO_STORAGE_KEY);
+      if (saved && saved.trim().includes('/')) {
+        return saved.trim();
+      }
+    } catch {
+      // ignore storage errors
+    }
   }
   return DEFAULT_GITHUB_REPO;
 }
 
 export function setUpdateRepo(repo: string): void {
+  const store = getSafeStorage();
+  if (!store) return;
   try {
     const cleaned = repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '');
     if (cleaned.includes('/')) {
-      localStorage.setItem(REPO_STORAGE_KEY, cleaned);
+      store.setItem(REPO_STORAGE_KEY, cleaned);
     }
   } catch {
     // ignore storage errors
   }
 }
 
+export function getInstalledFallbackInfo(): InstalledVersionInfo {
+  const bundledMatch = findReleaseByVersion(FALLBACK_APP_VERSION);
+  return {
+    versionName: FALLBACK_APP_VERSION,
+    versionCode: bundledMatch?.versionCode ?? 19,
+  };
+}
+
 export async function getCurrentAppVersion(): Promise<InstalledVersionInfo> {
   if (Capacitor.isNativePlatform()) {
     try {
-      return await NativeAppUpdate.getInstalledVersion();
+      const info = await NativeAppUpdate.getInstalledVersion();
+      reconcileNotifiedVersion(info, getSafeStorage());
+      return info;
     } catch {
-      return { versionName: FALLBACK_APP_VERSION, versionCode: 1 };
+      return getInstalledFallbackInfo();
     }
   }
-  return { versionName: FALLBACK_APP_VERSION, versionCode: 1 };
+  const fallback = getInstalledFallbackInfo();
+  reconcileNotifiedVersion(fallback, getSafeStorage());
+  return fallback;
 }
 
-/**
- * Compares two version strings like "1.0", "v1.0.2", "1.1.0".
- * Returns > 0 if a > b, < 0 if a < b, 0 if equal.
- */
-export function compareVersions(a: string, b: string): number {
-  const cleanA = a.replace(/^v/i, '').split(/[-+]/)[0].split('.').map((n) => parseInt(n, 10) || 0);
-  const cleanB = b.replace(/^v/i, '').split(/[-+]/)[0].split('.').map((n) => parseInt(n, 10) || 0);
-  const len = Math.max(cleanA.length, cleanB.length);
-
-  for (let i = 0; i < len; i++) {
-    const numA = cleanA[i] ?? 0;
-    const numB = cleanB[i] ?? 0;
-    if (numA > numB) return 1;
-    if (numA < numB) return -1;
+export async function consumePendingNotificationOpen(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false;
+  try {
+    const res = await NativeAppUpdate.consumePendingUpdateIntent();
+    return Boolean(res?.openUpdate);
+  } catch {
+    return false;
   }
-  return 0;
 }
 
 export interface UpdateCheckResult {
   updateAvailable: boolean;
   currentVersion: string;
+  currentVersionCode: number;
   latestVersion: string;
+  latestVersionCode: number;
+  releaseDate: string;
+  rawReleaseDate: string;
   releaseName: string;
+  changelog: string[];
   releaseNotes: string;
   downloadUrl: string | null;
   assetSizeBytes: number | null;
   releasePageUrl: string;
+  latestRelease: ReleaseMetadataEntry | null;
+  installedRelease: ReleaseMetadataEntry | null;
+  source: 'remote-catalog' | 'github-release' | 'mock';
 }
 
-function sanitizeReleaseNotes(raw: string): string {
-  const cleaned = (raw || '')
+export interface UpdateCheckOverrides {
+  installed?: InstalledVersionInfo;
+  remoteCatalog?: unknown;
+  isNative?: boolean;
+  fetchFn?: typeof fetch;
+}
+
+function parseChangelogFromGitHubBody(rawBody: string): string[] {
+  return (rawBody || '')
     .split(/\r?\n/)
     .filter((line) => !/full changelog/i.test(line))
-    .map((line) => line.replace(/https?:\/\/\S+/gi, '').trim())
-    .filter((line) => line.length > 0 && line !== '-' && line !== '*')
-    .join('\n')
-    .trim();
-
-  return cleaned || 'Includes performance improvements, bug fixes, and the latest updates.';
+    .map((line) =>
+      line
+        .replace(/^\s*[-*•]\s*/, '')
+        .replace(/https?:\/\/\S+/gi, '')
+        .trim()
+    )
+    .filter((line) => line.length > 0);
 }
 
-export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
-  const { versionName: currentVersion } = await getCurrentAppVersion();
-  const repo = getUpdateRepo();
+function buildResult(
+  installed: InstalledVersionInfo,
+  latest: ReleaseMetadataEntry | null,
+  catalog: ReleaseMetadataEntry[],
+  source: UpdateCheckResult['source'],
+  fallbackSizeBytes?: number | null
+): UpdateCheckResult {
+  const installedRelease = findReleaseByVersion(installed.versionName, catalog)
+    || findReleaseByVersion(installed.versionName);
 
-  // On Android native, use redirect-based check (no GitHub API 60/hr rate limit)
-  if (Capacitor.isNativePlatform()) {
+  const effectiveLatest = latest || installedRelease;
+  const updateAvailable = latest ? isReleaseNewerThanInstalled(latest, installed) : false;
+
+  const latestVersion = effectiveLatest?.versionName || installed.versionName;
+  const latestVersionCode = effectiveLatest?.versionCode || installed.versionCode;
+  const rawReleaseDate = effectiveLatest?.releaseDate || '';
+  const releaseDate = formatReleaseDate(rawReleaseDate);
+  const changelog =
+    effectiveLatest?.changelog && effectiveLatest.changelog.length > 0
+      ? effectiveLatest.changelog
+      : [];
+
+  return {
+    updateAvailable,
+    currentVersion: installed.versionName,
+    currentVersionCode: installed.versionCode,
+    latestVersion,
+    latestVersionCode,
+    releaseDate,
+    rawReleaseDate,
+    releaseName: `SumNote v${latestVersion}`,
+    changelog,
+    releaseNotes: changelog.map((c) => `• ${c}`).join('\n'),
+    downloadUrl: latest?.downloadUrl || null,
+    assetSizeBytes:
+      latest?.assetSizeBytes ??
+      (fallbackSizeBytes && fallbackSizeBytes > 0 ? fallbackSizeBytes : null),
+    releasePageUrl: '',
+    latestRelease: effectiveLatest,
+    installedRelease,
+    source,
+  };
+}
+
+async function fetchJsonWithTimeout(
+  url: string,
+  fetchFn: typeof fetch,
+  timeoutMs = 6000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchFn(url, {
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function checkForAppUpdate(
+  overrides?: UpdateCheckOverrides
+): Promise<UpdateCheckResult> {
+  const installed = overrides?.installed ?? (await getCurrentAppVersion());
+  reconcileNotifiedVersion(installed, getSafeStorage());
+
+  // 1. Test / Mock catalog injection (never used unless explicitly provided)
+  if (overrides && 'remoteCatalog' in overrides) {
+    const mockCatalog = normalizeReleaseCatalog(overrides.remoteCatalog);
+    const latestPublished = getLatestPublishedRelease(mockCatalog);
+    return buildResult(installed, latestPublished, mockCatalog, 'mock');
+  }
+
+  const repo = getUpdateRepo();
+  const isNative = overrides?.isNative ?? Capacitor.isNativePlatform();
+  const bundledCatalog = getBundledReleaseCatalog();
+
+  // 2. Native Android path: prefer remote centralized releases.json, fallback to GitHub Release redirect
+  if (isNative) {
+    try {
+      const rawCatalog = await NativeAppUpdate.fetchReleaseCatalog({ repo });
+      const catalog = normalizeReleaseCatalog(rawCatalog);
+      const latestPublished = getLatestPublishedRelease(catalog);
+      if (latestPublished) {
+        return buildResult(installed, latestPublished, catalog, 'remote-catalog');
+      }
+    } catch {
+      // Remote releases.json not yet available or offline; try native release redirect
+    }
+
     try {
       const nativeRes = await NativeAppUpdate.checkLatestRelease({ repo });
-      const latestVersion = nativeRes.latestVersion || currentVersion;
-      return {
-        updateAvailable: compareVersions(latestVersion, currentVersion) > 0,
-        currentVersion,
-        latestVersion,
-        releaseName: `SumNote v${latestVersion}`,
-        releaseNotes: 'Includes performance improvements, bug fixes, and the latest updates.',
-        downloadUrl: nativeRes.downloadUrl || null,
-        assetSizeBytes: nativeRes.assetSizeBytes > 0 ? nativeRes.assetSizeBytes : null,
-        releasePageUrl: '',
-      };
+      const latestVersion = (nativeRes.latestVersion || installed.versionName).replace(/^v/i, '');
+      const catalogMatch = findReleaseByVersion(latestVersion, bundledCatalog);
+
+      const fallbackEntry: ReleaseMetadataEntry = catalogMatch
+        ? {
+            ...catalogMatch,
+            downloadUrl: nativeRes.downloadUrl || catalogMatch.downloadUrl,
+            assetSizeBytes:
+              nativeRes.assetSizeBytes > 0
+                ? nativeRes.assetSizeBytes
+                : catalogMatch.assetSizeBytes,
+          }
+        : {
+            versionName: latestVersion,
+            versionCode: 0,
+            releaseDate: '',
+            status: 'published',
+            changelog: [],
+            downloadUrl: nativeRes.downloadUrl || '',
+            assetSizeBytes:
+              nativeRes.assetSizeBytes > 0 ? nativeRes.assetSizeBytes : undefined,
+          };
+
+      return buildResult(
+        installed,
+        fallbackEntry,
+        bundledCatalog,
+        'github-release',
+        nativeRes.assetSizeBytes
+      );
     } catch {
       throw new Error('Could not check for updates. Please check your internet connection.');
     }
   }
 
-  const apiUrl = `https://api.github.com/repos/${repo}/releases/latest?t=${Date.now()}`;
+  // 3. Web / PWA path: try remote centralized releases.json first, then GitHub API (published only)
+  const fetchImpl = overrides?.fetchFn ?? fetch;
+  const rawCatalogUrl = `https://raw.githubusercontent.com/${repo}/main/releases.json?t=${Date.now()}`;
 
-  const response = await fetch(apiUrl, {
-    cache: 'no-store',
-    headers: {
-      Accept: 'application/vnd.github.v3+json',
-    },
-  });
+  try {
+    const rawRes = await fetchJsonWithTimeout(rawCatalogUrl, fetchImpl, 6000);
+    if (rawRes.ok) {
+      const json = await rawRes.json();
+      const catalog = normalizeReleaseCatalog(json);
+      const latestPublished = getLatestPublishedRelease(catalog);
+      if (latestPublished) {
+        return buildResult(installed, latestPublished, catalog, 'remote-catalog');
+      }
+    }
+  } catch {
+    // Fall back to GitHub Releases API below
+  }
+
+  const apiUrl = `https://api.github.com/repos/${repo}/releases/latest?t=${Date.now()}`;
+  let response: Response;
+  try {
+    response = await fetchJsonWithTimeout(apiUrl, fetchImpl, 7000);
+  } catch {
+    throw new Error('Could not check for updates. Please check your internet connection.');
+  }
 
   if (!response.ok) {
     if (response.status === 404) {
-      throw new Error('No updates available right now.');
+      throw new Error('No published updates found right now.');
     }
     throw new Error('Could not check for updates. Please try again.');
   }
 
   const data = await response.json();
-  const tagName: string = data.tag_name || data.name || currentVersion;
+  if (data.draft || data.prerelease) {
+    return buildResult(installed, null, bundledCatalog, 'github-release');
+  }
+
+  const tagName: string = data.tag_name || data.name || installed.versionName;
   const latestVersion = tagName.replace(/^v/i, '');
   const assets: Array<{ name: string; browser_download_url: string; size: number }> =
     Array.isArray(data.assets) ? data.assets : [];
@@ -162,16 +343,31 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
   const apkAsset =
     assets.find((a) => a.name.toLowerCase().endsWith('.apk')) || null;
 
-  return {
-    updateAvailable: compareVersions(latestVersion, currentVersion) > 0,
-    currentVersion,
-    latestVersion,
-    releaseName: `SumNote v${latestVersion}`,
-    releaseNotes: sanitizeReleaseNotes(data.body || ''),
-    downloadUrl: apkAsset ? apkAsset.browser_download_url : null,
-    assetSizeBytes: apkAsset ? apkAsset.size : null,
-    releasePageUrl: '',
+  const catalogMatch = findReleaseByVersion(latestVersion, bundledCatalog);
+  const parsedBodyChangelog = parseChangelogFromGitHubBody(data.body || '');
+
+  const ghEntry: ReleaseMetadataEntry = {
+    versionName: latestVersion,
+    versionCode: catalogMatch?.versionCode ?? 0,
+    releaseDate: catalogMatch?.releaseDate || (data.published_at ? String(data.published_at).slice(0, 10) : ''),
+    status: 'published',
+    changelog:
+      catalogMatch && catalogMatch.changelog.length > 0
+        ? catalogMatch.changelog
+        : parsedBodyChangelog,
+    downloadUrl: apkAsset
+      ? apkAsset.browser_download_url
+      : catalogMatch?.downloadUrl || '',
+    assetSizeBytes: apkAsset ? apkAsset.size : catalogMatch?.assetSizeBytes,
   };
+
+  return buildResult(
+    installed,
+    ghEntry,
+    bundledCatalog,
+    'github-release',
+    apkAsset ? apkAsset.size : null
+  );
 }
 
 export async function downloadAndInstallAppUpdate(
@@ -179,7 +375,15 @@ export async function downloadAndInstallAppUpdate(
   onProgress?: (progress: UpdateProgressEvent) => void
 ): Promise<void> {
   if (!Capacitor.isNativePlatform()) {
-    window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+    // Initiate direct APK download without opening a dead tab when possible
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.download = '';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
     return;
   }
 
@@ -197,13 +401,11 @@ export async function downloadAndInstallAppUpdate(
   }
 }
 
-export function formatBytes(bytes: number | null): string {
+export function formatBytes(bytes: number | null | undefined): string {
   if (!bytes || bytes <= 0) return '';
   const mb = bytes / (1024 * 1024);
   return `${mb.toFixed(2)} MB`;
 }
-
-const NOTIFIED_VERSION_KEY = 'sumnote_notified_version';
 
 export async function notifyIfUpdateAvailable(
   res: UpdateCheckResult
@@ -212,12 +414,12 @@ export async function notifyIfUpdateAvailable(
     return false;
   }
 
-  try {
-    const lastNotified = localStorage.getItem(NOTIFIED_VERSION_KEY);
-    if (lastNotified === res.latestVersion) {
-      return false;
-    }
+  const store = getSafeStorage();
+  if (!shouldSendUpdateNotification(res.latestRelease, res.updateAvailable, store)) {
+    return false;
+  }
 
+  try {
     const perm = await NativeAppUpdate.requestNotificationPermission();
     if (!perm?.granted) {
       return false;
@@ -226,31 +428,18 @@ export async function notifyIfUpdateAvailable(
     const notif = await NativeAppUpdate.showUpdateNotification({
       version: res.latestVersion,
       title: `SumNote v${res.latestVersion} Available`,
-      body: 'A new update is ready. Tap to open SumNote and install.',
+      body:
+        res.changelog.length > 0
+          ? res.changelog[0]
+          : 'A new update is ready. Tap to open SumNote and install.',
     });
 
-    if (notif?.shown) {
-      localStorage.setItem(NOTIFIED_VERSION_KEY, res.latestVersion);
+    if (notif?.shown && store) {
+      store.setItem(NOTIFIED_VERSION_STORAGE_KEY, res.latestVersion);
       return true;
     }
     return false;
   } catch {
     return false;
-  }
-}
-
-export async function checkAndNotifyForUpdate(): Promise<UpdateCheckResult | null> {
-  if (!Capacitor.isNativePlatform()) {
-    return null;
-  }
-
-  try {
-    await NativeAppUpdate.requestNotificationPermission();
-    const res = await checkForAppUpdate();
-    await notifyIfUpdateAvailable(res);
-    return res;
-  } catch {
-    // Silent background check; ignore offline errors
-    return null;
   }
 }

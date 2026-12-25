@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { Capacitor } from '@capacitor/core';
@@ -19,7 +19,23 @@ import { ShareAppModal } from './components/ShareAppModal';
 import { UpdateModal } from './components/UpdateModal';
 import { AnnouncementModal } from './components/AnnouncementModal';
 import { Toast, ToastMessage } from './components/Toast';
-import { checkAndNotifyForUpdate } from './utils/appUpdater';
+import {
+  checkForAppUpdate,
+  consumePendingNotificationOpen,
+  downloadAndInstallAppUpdate,
+  getCurrentAppVersion,
+  getInstalledFallbackInfo,
+  notifyIfUpdateAvailable,
+  UpdateCheckResult,
+} from './utils/appUpdater';
+import {
+  findReleaseByVersion,
+  formatReleaseDate,
+} from './utils/releaseMetadata';
+import {
+  shouldCheckOnResume,
+  shouldShowStartupUpdatePopup,
+} from './utils/updateLifecycle';
 import {
   AnnouncementData,
   fetchAnnouncement,
@@ -45,10 +61,49 @@ export const App: React.FC = () => {
   const [isShareOpen, setIsShareOpen] = useState<boolean>(false);
   const [isSaveNoteDialogOpen, setIsSaveNoteDialogOpen] = useState<boolean>(false);
   const [isShareAppModalOpen, setIsShareAppModalOpen] = useState<boolean>(false);
-  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState<boolean>(false);
   const [activeAnnouncement, setActiveAnnouncement] = useState<AnnouncementData | null>(null);
   const [dismissedSessionAnnId, setDismissedSessionAnnId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  // Unified App Update State
+  const [currentVersion, setCurrentVersion] = useState<string>(() => getInstalledFallbackInfo().versionName);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(() => {
+    const installed = getInstalledFallbackInfo();
+    const installedRelease = findReleaseByVersion(installed.versionName);
+    if (!installedRelease) return null;
+    return {
+      updateAvailable: false,
+      currentVersion: installed.versionName,
+      currentVersionCode: installed.versionCode,
+      latestVersion: installedRelease.versionName,
+      latestVersionCode: installedRelease.versionCode,
+      releaseDate: formatReleaseDate(installedRelease.releaseDate),
+      rawReleaseDate: installedRelease.releaseDate,
+      releaseName: `SumNote v${installedRelease.versionName}`,
+      changelog: installedRelease.changelog,
+      releaseNotes: installedRelease.changelog.map((c) => `• ${c}`).join('\n'),
+      downloadUrl: installedRelease.downloadUrl,
+      assetSizeBytes: installedRelease.assetSizeBytes ?? null,
+      releasePageUrl: '',
+      latestRelease: installedRelease,
+      installedRelease,
+      source: 'remote-catalog',
+    };
+  });
+  const [isUpdatePopupOpen, setIsUpdatePopupOpen] = useState<boolean>(false);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState<boolean>(false);
+  const [isDownloadingUpdate, setIsDownloadingUpdate] = useState<boolean>(false);
+  const [downloadProgress, setDownloadProgress] = useState<number>(0);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
+  const dismissedUpdateVersionRef = useRef<string | null>(null);
+  const lastUpdateCheckAtRef = useRef<number | null>(null);
+  const isCheckingUpdateRef = useRef<boolean>(false);
+  const cashBackHandlerRef = useRef<(() => boolean) | null>(null);
+
+  const registerCashBackHandler = useCallback((handler: (() => boolean) | null) => {
+    cashBackHandlerRef.current = handler;
+  }, []);
 
   // Apply Theme & Native Status Bar
   useEffect(() => {
@@ -140,18 +195,137 @@ export const App: React.FC = () => {
     setActiveAnnouncement(null);
   }, [activeAnnouncement]);
 
-  // Background check for app updates on startup (sends Android notification if update available)
+  // Perform update check (startup, throttled foreground resume, or manual in Settings)
+  const runUpdateCheck = useCallback(
+    async (options?: { manual?: boolean; forceOpenIfAvailable?: boolean }) => {
+      const manual = Boolean(options?.manual);
+      const forceOpen = Boolean(options?.forceOpenIfAvailable);
+      if (isCheckingUpdateRef.current) return;
+      if (!manual && !forceOpen && !shouldCheckOnResume(lastUpdateCheckAtRef.current, Date.now(), false)) {
+        return;
+      }
+
+      isCheckingUpdateRef.current = true;
+      setIsCheckingUpdate(true);
+      if (manual) {
+        setUpdateError(null);
+      }
+
+      try {
+        const installed = await getCurrentAppVersion();
+        setCurrentVersion(installed.versionName);
+
+        const res = await checkForAppUpdate();
+        lastUpdateCheckAtRef.current = Date.now();
+        setUpdateResult(res);
+        setUpdateError(null);
+
+        if (res.updateAvailable) {
+          if (Capacitor.isNativePlatform()) {
+            notifyIfUpdateAvailable(res).catch(() => {});
+          }
+          if (!manual && shouldShowStartupUpdatePopup(res, dismissedUpdateVersionRef.current, forceOpen)) {
+            setIsUpdatePopupOpen(true);
+          }
+        } else {
+          setIsUpdatePopupOpen(false);
+        }
+      } catch (err: any) {
+        if (manual) {
+          const msg = err?.message || 'Could not check for updates. Please check your internet connection.';
+          setUpdateError(msg);
+          showToast('error', msg);
+        }
+      } finally {
+        isCheckingUpdateRef.current = false;
+        setIsCheckingUpdate(false);
+      }
+    },
+    [showToast]
+  );
+
+  // Startup & foreground resume update detection (no artificial startup delay)
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
-    const timer = setTimeout(() => {
-      checkAndNotifyForUpdate().then((res) => {
-        if (res?.updateAvailable) {
-          showToast('info', `Update v${res.latestVersion} available in Settings`);
+    let active = true;
+
+    const initStartupCheck = async () => {
+      const installed = await getCurrentAppVersion();
+      if (!active) return;
+      setCurrentVersion(installed.versionName);
+
+      const openedFromNotif = await consumePendingNotificationOpen();
+      if (!active) return;
+      runUpdateCheck({ forceOpenIfAvailable: openedFromNotif });
+    };
+
+    initStartupCheck();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        runUpdateCheck();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    let stateListener: Promise<{ remove: () => Promise<void> }> | null = null;
+    if (Capacitor.isNativePlatform()) {
+      stateListener = CapApp.addListener('appStateChange', async ({ isActive }) => {
+        if (isActive) {
+          const openedFromNotif = await consumePendingNotificationOpen();
+          runUpdateCheck({ forceOpenIfAvailable: openedFromNotif });
         }
       });
-    }, 2500);
-    return () => clearTimeout(timer);
-  }, [showToast]);
+    }
+
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (stateListener) {
+        stateListener.then((sub) => sub.remove()).catch(() => {});
+      }
+    };
+  }, [runUpdateCheck]);
+
+  const handleLaterUpdate = useCallback(() => {
+    if (isDownloadingUpdate) return;
+    if (updateResult?.latestVersion) {
+      dismissedUpdateVersionRef.current = updateResult.latestVersion;
+    }
+    setUpdateError(null);
+    setIsUpdatePopupOpen(false);
+  }, [isDownloadingUpdate, updateResult]);
+
+  const handleUpdateNow = useCallback(async () => {
+    if (!updateResult?.downloadUrl || isDownloadingUpdate) {
+      if (!updateResult?.downloadUrl) {
+        const msg = 'Update package download link is not available yet.';
+        setUpdateError(msg);
+        showToast('error', msg);
+      }
+      return;
+    }
+
+    setIsDownloadingUpdate(true);
+    setDownloadProgress(0);
+    setUpdateError(null);
+
+    try {
+      await downloadAndInstallAppUpdate(updateResult.downloadUrl, (evt) => {
+        setDownloadProgress(evt.progress);
+      });
+      if (Capacitor.isNativePlatform()) {
+        showToast('info', 'Opening Android package installer...');
+      } else {
+        showToast('success', `Downloading SumNote v${updateResult.latestVersion} APK...`);
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to download or launch installer.';
+      setUpdateError(msg);
+      showToast('error', msg);
+    } finally {
+      setIsDownloadingUpdate(false);
+    }
+  }, [updateResult, isDownloadingUpdate, showToast]);
 
   useEffect(() => {
     storage.setQuantities(quantities);
@@ -174,8 +348,8 @@ export const App: React.FC = () => {
         if (activeAnnouncement.allowDismiss) {
           handleDismissAnnouncement();
         }
-      } else if (isUpdateModalOpen) {
-        setIsUpdateModalOpen(false);
+      } else if (isUpdatePopupOpen) {
+        handleLaterUpdate();
       } else if (isShareAppModalOpen) {
         setIsShareAppModalOpen(false);
       } else if (isSaveNoteDialogOpen) {
@@ -184,6 +358,8 @@ export const App: React.FC = () => {
         setIsAddModalOpen(false);
       } else if (isShareOpen) {
         setIsShareOpen(false);
+      } else if (activeTab === 'cash' && cashBackHandlerRef.current?.()) {
+        // Dismissed Add/Remove pop-up or active calculator keypad cleanly
       } else if (isEditMode) {
         setIsEditMode(false);
       } else if (activeTab !== 'cash') {
@@ -199,7 +375,8 @@ export const App: React.FC = () => {
   }, [
     activeAnnouncement,
     handleDismissAnnouncement,
-    isUpdateModalOpen,
+    isUpdatePopupOpen,
+    handleLaterUpdate,
     isShareAppModalOpen,
     isSaveNoteDialogOpen,
     isAddModalOpen,
@@ -403,6 +580,7 @@ export const App: React.FC = () => {
             onOpenShare={() => setIsShareOpen(true)}
             onOpenSaveNoteDialog={() => setIsSaveNoteDialogOpen(true)}
             onResetQuantities={handleResetQuantities}
+            onRegisterBackHandler={registerCashBackHandler}
           />
         )}
 
@@ -427,13 +605,24 @@ export const App: React.FC = () => {
             onRestoreDefaultDenominations={handleRestoreDefaultDenominations}
             onClearAllData={handleClearAllData}
             onOpenShareApp={() => setIsShareAppModalOpen(true)}
-            onOpenCheckUpdate={() => setIsUpdateModalOpen(true)}
+            currentVersion={currentVersion}
+            updateResult={updateResult}
+            isCheckingUpdate={isCheckingUpdate}
+            isDownloadingUpdate={isDownloadingUpdate}
+            downloadProgress={downloadProgress}
+            updateError={updateError}
+            onCheckForUpdates={() => runUpdateCheck({ manual: true })}
+            onUpdateNow={handleUpdateNow}
           />
         )}
       </main>
 
       {/* Bottom Navigation */}
-      <BottomNavigation activeTab={activeTab} onChangeTab={setActiveTab} />
+      <BottomNavigation
+        activeTab={activeTab}
+        onChangeTab={setActiveTab}
+        hasPendingUpdate={Boolean(updateResult?.updateAvailable)}
+      />
 
       {/* Add Custom Denomination Modal */}
       <AddDenominationModal
@@ -483,11 +672,15 @@ export const App: React.FC = () => {
         onShowToast={showToast}
       />
 
-      {/* In-App Update Modal */}
+      {/* Startup / Pending Update Pop-up */}
       <UpdateModal
-        isOpen={isUpdateModalOpen}
-        onClose={() => setIsUpdateModalOpen(false)}
-        onShowToast={showToast}
+        isOpen={isUpdatePopupOpen}
+        result={updateResult}
+        isDownloading={isDownloadingUpdate}
+        downloadProgress={downloadProgress}
+        errorMessage={updateError}
+        onUpdateNow={handleUpdateNow}
+        onLater={handleLaterUpdate}
       />
 
       {/* Announcement Modal */}

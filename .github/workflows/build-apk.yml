@@ -17,7 +17,7 @@ on:
 
 permissions:
   contents: write
-
++
 jobs:
   build-android-apk:
     name: Build Android APK
@@ -74,6 +74,16 @@ jobs:
           APP_VER=$(grep -E 'versionName\s+"' android/app/build.gradle | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
           TAG_NAME="v${APP_VER}"
           echo "RELEASE_TAG=${TAG_NAME}" >> $GITHUB_ENV
+          APP_VER="${APP_VER}" node <<'EOF'
+          const fs = require('fs');
+          const ver = process.env.APP_VER;
+          const data = JSON.parse(fs.readFileSync('releases.json', 'utf8'));
+          const match = (data.releases || []).find(r => r.versionName === ver && r.status === 'published');
+          const lines = match && Array.isArray(match.changelog) && match.changelog.length
+            ? ["**What's new in Version " + match.versionName + "**" + (match.releaseDate ? " (" + match.releaseDate + ")" : ""), "", ...match.changelog.map(c => "- " + c)]
+            : ["**SumNote Version " + ver + "**", "", "- Release package built from main branch."];
+          fs.writeFileSync('build-output/release_notes.md', lines.join('\n') + '\n');
+          EOF
           if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
             cp android/app/build/outputs/apk/release/app-release.apk "build-output/SumNote-${TAG_NAME}.apk"
             echo "Release APK copied to build-output/SumNote-${TAG_NAME}.apk"
@@ -94,7 +104,7 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: SumNote Release ${{ env.RELEASE_TAG }}
-          body: "SumNote ${{ env.RELEASE_TAG }} with latest improvements, fixes, and optimizations."
+          body_path: build-output/release_notes.md
           files: build-output/*.apk
           draft: false
           prerelease: false

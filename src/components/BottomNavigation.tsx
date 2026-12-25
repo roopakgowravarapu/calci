@@ -5,9 +5,14 @@ import { ActiveTab } from '../types';
 interface BottomNavigationProps {
   activeTab: ActiveTab;
   onChangeTab: (tab: ActiveTab) => void;
+  hasPendingUpdate?: boolean;
 }
 
-export const BottomNavigation: React.FC<BottomNavigationProps> = ({ activeTab, onChangeTab }) => {
+export const BottomNavigation: React.FC<BottomNavigationProps> = ({
+  activeTab,
+  onChangeTab,
+  hasPendingUpdate = false,
+}) => {
   const tabs: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
     {
       id: 'cash',
@@ -53,7 +58,15 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({ activeTab, o
               {isActive && (
                 <span className="absolute top-0 w-8 h-0.5 bg-teal rounded-full" />
               )}
-              {tab.icon}
+              <div className="relative">
+                {tab.icon}
+                {tab.id === 'settings' && hasPendingUpdate && (
+                  <span
+                    className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-teal ring-2 ring-white dark:ring-navy"
+                    aria-label="Update available"
+                  />
+                )}
+              </div>
               <span className="text-[11px] tracking-tight">{tab.label}</span>
             </button>
           );

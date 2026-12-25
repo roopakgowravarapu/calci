@@ -1,19 +1,15 @@
 // Built-in compact Android keypad with Grand Total docked above and small Add/Remove notes popup
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import {
   Minus,
   Plus,
   Share2,
   BookmarkPlus,
   RotateCcw,
-  Delete,
-  CornerDownRight,
-  ChevronUp,
-  Check,
-  X,
 } from 'lucide-react';
 import { DenominationItem, QuantityMap } from '../types';
 import { formatCurrency, formatNumberOnly, numberToWords } from '../utils/formatters';
+import { CalculatorKeyboard } from './CalculatorKeyboard';
 
 interface CashCalculatorProps {
   denominations: DenominationItem[];
@@ -27,6 +23,7 @@ interface CashCalculatorProps {
   onOpenShare: () => void;
   onOpenSaveNoteDialog: () => void;
   onResetQuantities: () => void;
+  onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
 export const CashCalculator: React.FC<CashCalculatorProps> = ({
@@ -41,11 +38,15 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
   onOpenShare,
   onOpenSaveNoteDialog,
   onResetQuantities,
+  onRegisterBackHandler,
 }) => {
   const [activeDenomId, setActiveDenomId] = useState<string | null>(null);
   const [adjustDenomId, setAdjustDenomId] = useState<string | null>(null);
   const [adjustStr, setAdjustStr] = useState<string>('');
+  const [popupPos, setPopupPos] = useState<{ top: number; right: number }>({ top: 120, right: 12 });
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const dockRef = useRef<HTMLDivElement | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
 
   // Totals Calculation
   const totalNotes = denominations.reduce((acc, d) => acc + (quantities[d.id] || 0), 0);
@@ -73,17 +74,18 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
     }
   }, [denominations, activeDenomId, adjustDenomId, closeKeypad, closeAdjustPopup]);
 
-  // Smoothly scroll the active denomination row into view above the compact keypad
+  // Smoothly scroll the active or adjusted denomination row into view above the compact keypad
   useEffect(() => {
-    if (!activeDenomId) return;
+    const targetId = adjustDenomId || activeDenomId;
+    if (!targetId) return;
     const timer = setTimeout(() => {
-      const el = rowRefs.current[activeDenomId];
+      const el = rowRefs.current[targetId];
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     }, 60);
     return () => clearTimeout(timer);
-  }, [activeDenomId]);
+  }, [activeDenomId, adjustDenomId]);
 
   const handleStep = (id: string, delta: number) => {
     const curr = quantities[id] || 0;
@@ -96,13 +98,14 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
 
   const handleOpenQuantityKeypad = (id: string) => {
     setAdjustDenomId(null);
+    setAdjustStr('');
     setActiveDenomId(id);
   };
 
   const handleOpenAdjustPopup = (id: string) => {
     const curr = quantities[id] || 0;
     if (curr <= 0) return;
-    setActiveDenomId(null);
+    setActiveDenomId(id);
     setAdjustDenomId(id);
     setAdjustStr('');
   };
@@ -117,6 +120,79 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
     : null;
   const adjustBaseQty = adjustDenom ? quantities[adjustDenom.id] || 0 : 0;
   const adjustAmount = adjustStr === '' ? 0 : parseInt(adjustStr, 10) || 0;
+
+  // Register Android back button dismissal priority (adjust pop-up first, then keypad)
+  useEffect(() => {
+    if (!onRegisterBackHandler) return;
+    onRegisterBackHandler(() => {
+      if (adjustDenomId) {
+        closeAdjustPopup();
+        return true;
+      }
+      if (activeDenomId) {
+        closeKeypad();
+        return true;
+      }
+      return false;
+    });
+    return () => onRegisterBackHandler(null);
+  }, [onRegisterBackHandler, adjustDenomId, activeDenomId, closeAdjustPopup, closeKeypad]);
+
+  // Anchor the compact Add/Remove pop-up near the selected row without overlapping the dock
+  const updatePopupPosition = useCallback(() => {
+    if (!adjustDenomId || typeof window === 'undefined') return;
+    const rowEl = rowRefs.current[adjustDenomId];
+    const dockEl = dockRef.current;
+    const headerEl = document.querySelector('header');
+
+    const headerBottom = headerEl ? headerEl.getBoundingClientRect().bottom : 58;
+    const dockTop = dockEl ? dockEl.getBoundingClientRect().top : window.innerHeight - 320;
+    const popupHeight = popupRef.current?.offsetHeight || 112;
+
+    const minTop = headerBottom + 6;
+    const maxTop = Math.max(minTop, dockTop - popupHeight - 8);
+
+    let nextTop = minTop;
+    if (rowEl) {
+      const rowRect = rowEl.getBoundingClientRect();
+      if (rowRect.bottom + 4 <= maxTop) {
+        nextTop = Math.max(minTop, rowRect.bottom + 4);
+      } else if (rowRect.top - popupHeight - 4 >= minTop) {
+        nextTop = Math.min(maxTop, rowRect.top - popupHeight - 4);
+      } else {
+        nextTop = maxTop;
+      }
+    }
+
+    const containerWidth = Math.min(window.innerWidth, 448);
+    const rightGutter = Math.max(8, (window.innerWidth - containerWidth) / 2 + 8);
+
+    setPopupPos({
+      top: Math.round(nextTop),
+      right: Math.round(rightGutter),
+    });
+  }, [adjustDenomId]);
+
+  useLayoutEffect(() => {
+    if (!adjustDenomId) return;
+    updatePopupPosition();
+
+    const frameIds: number[] = [];
+    const timerIds: ReturnType<typeof setTimeout>[] = [];
+    frameIds.push(requestAnimationFrame(updatePopupPosition));
+    timerIds.push(setTimeout(updatePopupPosition, 90));
+    timerIds.push(setTimeout(updatePopupPosition, 220));
+    timerIds.push(setTimeout(updatePopupPosition, 360));
+
+    window.addEventListener('scroll', updatePopupPosition, { passive: true });
+    window.addEventListener('resize', updatePopupPosition);
+    return () => {
+      frameIds.forEach(cancelAnimationFrame);
+      timerIds.forEach(clearTimeout);
+      window.removeEventListener('scroll', updatePopupPosition);
+      window.removeEventListener('resize', updatePopupPosition);
+    };
+  }, [adjustDenomId, updatePopupPosition]);
 
   const appendDigits = useCallback(
     (digits: string) => {
@@ -148,13 +224,14 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
 
   const handleMoveRow = useCallback(
     (direction: 1 | -1) => {
+      if (adjustDenomId) return;
       if (!activeDenomId || denominations.length === 0) return;
       const idx = denominations.findIndex((d) => d.id === activeDenomId);
       if (idx === -1) return;
       const nextIdx = (idx + direction + denominations.length) % denominations.length;
       setActiveDenomId(denominations[nextIdx].id);
     },
-    [activeDenomId, denominations]
+    [adjustDenomId, activeDenomId, denominations]
   );
 
   const appendAdjustDigits = useCallback((digits: string) => {
@@ -180,7 +257,43 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
     [adjustDenomId, adjustBaseQty, adjustAmount, onChangeQuantity, closeAdjustPopup]
   );
 
-  // Desktop / hardware keyboard support for main keypad and adjust popup
+  // Unified input handlers routing the single calculator keyboard to active context
+  const handleKeyboardDigit = useCallback(
+    (digit: string) => {
+      if (adjustDenomId) {
+        appendAdjustDigits(digit);
+      } else {
+        appendDigits(digit);
+      }
+    },
+    [adjustDenomId, appendAdjustDigits, appendDigits]
+  );
+
+  const handleKeyboardBackspace = useCallback(() => {
+    if (adjustDenomId) {
+      setAdjustStr((prev) => prev.slice(0, -1));
+    } else {
+      handleBackspace();
+    }
+  }, [adjustDenomId, handleBackspace]);
+
+  const handleKeyboardClear = useCallback(() => {
+    if (adjustDenomId) {
+      setAdjustStr('');
+    } else {
+      handleClearActive();
+    }
+  }, [adjustDenomId, handleClearActive]);
+
+  const handleKeyboardDone = useCallback(() => {
+    if (adjustDenomId) {
+      closeAdjustPopup();
+    } else {
+      closeKeypad();
+    }
+  }, [adjustDenomId, closeAdjustPopup, closeKeypad]);
+
+  // Desktop / hardware keyboard support routed by active context
   useEffect(() => {
     if (adjustDenomId) {
       const onPopupKeyDown = (e: KeyboardEvent) => {
@@ -193,12 +306,6 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
         } else if (e.key === 'Delete') {
           e.preventDefault();
           setAdjustStr('');
-        } else if (e.key === '+' || e.key === 'Enter') {
-          e.preventDefault();
-          handleApplyAdjust('add');
-        } else if (e.key === '-') {
-          e.preventDefault();
-          handleApplyAdjust('sub');
         } else if (e.key === 'Escape') {
           e.preventDefault();
           closeAdjustPopup();
@@ -236,7 +343,6 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
     adjustDenomId,
     activeDenomId,
     appendAdjustDigits,
-    handleApplyAdjust,
     closeAdjustPopup,
     appendDigits,
     handleBackspace,
@@ -245,9 +351,11 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
     closeKeypad,
   ]);
 
+  const isKeypadOpen = Boolean(activeDenom || adjustDenom);
+
   return (
     <div
-      className={`flex flex-col min-h-[calc(100vh-3.5rem-3.5rem)] w-full max-w-full overflow-x-hidden ${activeDenom ? 'pb-[360px]' : 'pb-40'
+      className={`flex flex-col min-h-[calc(100vh-3.5rem-3.5rem)] w-full max-w-full overflow-x-hidden ${isKeypadOpen ? 'pb-[360px]' : 'pb-40'
         }`}
     >
       {/* Edit Mode Notice Banner */}
@@ -411,170 +519,88 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
         )}
       </div>
 
-      {/* Tiny Add / Remove Notes Popup + Compact Bottom Keypad */}
+      {/* Compact Add / Remove Pop-up Anchored Near Selected Denomination */}
       {adjustDenom && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-between bg-black/45">
-          {/* Upper area centering the tiny popup cleanly above keypad */}
+        <>
+          {/* Subtle outside-tap layer (no heavy screen darkening; keyboard remains active at z-50) */}
           <div
-            className="flex-1 flex items-center justify-center p-3"
+            className="fixed inset-0 z-[45] bg-black/10"
             onClick={closeAdjustPopup}
-          >
-            <div
-              className="w-full max-w-[260px] bg-white dark:bg-navy rounded-xl border border-lightGray dark:border-navy-light shadow-2xl overflow-hidden"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="adjust-notes-title"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Compact Header */}
-              <div className="flex items-center justify-between px-3 py-2 border-b border-lightGray dark:border-navy-light bg-warmWhite dark:bg-navy-dark">
-                <div className="flex items-baseline gap-1.5 min-w-0">
-                  <h3
-                    id="adjust-notes-title"
-                    className="text-xs font-bold text-navy dark:text-white shrink-0"
-                  >
-                    {currencySymbol}{formatNumberOnly(adjustDenom.value)}
-                  </h3>
-                  <span className="text-[11px] font-mono text-gray-500 dark:text-gray-400 truncate">
-                    ({formatNumberOnly(adjustBaseQty)} notes)
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={closeAdjustPopup}
-                  className="p-0.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded shrink-0"
-                  aria-label="Close"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
+            aria-hidden="true"
+          />
 
-              {/* Compact Input Display + Direct Remove / Add Actions */}
-              <div className="p-2.5 space-y-2">
-                <div className="px-2.5 py-2 rounded-lg bg-warmWhite dark:bg-navy-dark border border-lightGray-border dark:border-navy-light flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
-                    Notes
-                  </span>
-                  <span className="font-mono text-lg font-extrabold text-navy dark:text-white tracking-tight">
-                    {adjustStr === '' ? '0' : formatNumberOnly(adjustAmount)}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleApplyAdjust('sub')}
-                    disabled={adjustAmount <= 0}
-                    className="py-2 px-2 rounded-lg bg-actionRed hover:bg-actionRed-hover text-white text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-40 disabled:pointer-events-none active:scale-[0.98]"
-                  >
-                    <Minus className="w-3.5 h-3.5 shrink-0" />
-                    <span>Remove</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleApplyAdjust('add')}
-                    disabled={adjustAmount <= 0}
-                    className="py-2 px-2 rounded-lg bg-totalGreen hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-40 disabled:pointer-events-none active:scale-[0.98]"
-                  >
-                    <Plus className="w-3.5 h-3.5 shrink-0" />
-                    <span>Add</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Compact 4-Column Bottom Keypad for Tiny Popup */}
           <div
-            className="bg-white/95 dark:bg-navy/95 backdrop-blur-md border-t border-lightGray dark:border-navy-light px-2 sm:px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-2xl"
+            ref={popupRef}
+            style={{ top: `${popupPos.top}px`, right: `${popupPos.right}px` }}
+            className="fixed z-[48] w-[216px] bg-white dark:bg-navy rounded-md border border-lightGray-border dark:border-navy-light shadow-lg p-2.5"
+            role="dialog"
+            aria-modal="false"
+            aria-labelledby="adjust-notes-title"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="max-w-md mx-auto grid grid-cols-4 gap-1 select-none">
-              {['1', '2', '3'].map((digit) => (
-                <button
-                  key={digit}
-                  type="button"
-                  onClick={() => appendAdjustDigits(digit)}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  {digit}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setAdjustStr((prev) => prev.slice(0, -1))}
-                className="h-9 rounded bg-lightGray-bg dark:bg-navy-card border border-lightGray dark:border-navy-light flex items-center justify-center text-navy dark:text-gray-200 active:bg-gray-200 dark:active:bg-navy"
-                aria-label="Backspace"
+            {/* Denomination + Current Quantity */}
+            <div className="flex items-center justify-between text-[11px] mb-1.5">
+              <span
+                id="adjust-notes-title"
+                className="font-bold font-mono text-navy dark:text-white"
               >
-                <Delete className="w-4 h-4" />
-              </button>
+                {currencySymbol}{formatNumberOnly(adjustDenom.value)}
+              </span>
+              <span className="font-mono text-gray-500 dark:text-gray-400">
+                Current: <strong className="text-navy dark:text-white">{formatNumberOnly(adjustBaseQty)}</strong>
+              </span>
+            </div>
 
-              {['4', '5', '6'].map((digit) => (
-                <button
-                  key={digit}
-                  type="button"
-                  onClick={() => appendAdjustDigits(digit)}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  {digit}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setAdjustStr('')}
-                className="h-9 rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-xs font-bold text-actionRed active:bg-red-100"
+            {/* Compact Non-Native Quantity Input (starts at 0 every open) */}
+            <div className="px-2 py-1 rounded border border-teal bg-warmWhite dark:bg-navy-dark flex items-center justify-between mb-2 select-none">
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                Qty
+              </span>
+              <span
+                className="font-mono text-sm font-bold text-navy dark:text-white"
+                aria-live="polite"
               >
-                Clear
-              </button>
+                {adjustStr === '' ? '0' : formatNumberOnly(adjustAmount)}
+              </span>
+            </div>
 
-              {['7', '8', '9'].map((digit) => (
-                <button
-                  key={digit}
-                  type="button"
-                  onClick={() => appendAdjustDigits(digit)}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  {digit}
-                </button>
-              ))}
+            {/* Only Two Primary Actions: Remove and Add */}
+            <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
-                onClick={() => appendAdjustDigits('00')}
-                className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-xs font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
+                onClick={() => handleApplyAdjust('sub')}
+                disabled={adjustAmount <= 0 || adjustBaseQty <= 0}
+                className="py-1.5 px-2 rounded bg-actionRed hover:bg-actionRed-hover text-white text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-40 disabled:pointer-events-none active:scale-[0.98]"
               >
-                00
-              </button>
-
-              <button
-                type="button"
-                onClick={() => appendAdjustDigits('0')}
-                className="col-span-2 h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-              >
-                0
+                <Minus className="w-3 h-3 shrink-0" />
+                <span>Remove</span>
               </button>
               <button
                 type="button"
-                onClick={closeAdjustPopup}
-                className="col-span-2 h-9 rounded bg-lightGray-bg dark:bg-navy-card border border-lightGray dark:border-navy-light text-xs font-semibold text-gray-600 dark:text-gray-300 active:bg-gray-200 dark:active:bg-navy"
+                onClick={() => handleApplyAdjust('add')}
+                disabled={adjustAmount <= 0}
+                className="py-1.5 px-2 rounded bg-teal hover:bg-teal-dark text-white text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-40 disabled:pointer-events-none active:scale-[0.98]"
               >
-                Cancel
+                <Plus className="w-3 h-3 shrink-0" />
+                <span>Add</span>
               </button>
             </div>
           </div>
-        </div>
+        </>
       )}
 
-      {/* Bottom Sticky Dock: Grand Total + Actions (and Built-In Keypad when editing a quantity) */}
+      {/* Bottom Sticky Dock: Grand Total + Actions + Single Reusable Calculator Keyboard */}
       <div
-        className={`fixed left-0 right-0 bg-white/95 dark:bg-navy/95 backdrop-blur-md border-t border-lightGray dark:border-navy-light shadow-2xl ${activeDenom
+        ref={dockRef}
+        className={`fixed left-0 right-0 bg-white/95 dark:bg-navy/95 backdrop-blur-md border-t border-lightGray dark:border-navy-light shadow-2xl ${isKeypadOpen
             ? 'bottom-0 z-50 px-2 sm:px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]'
             : 'bottom-14 z-30 px-2.5 sm:px-4 py-2.5 sm:py-3'
           }`}
       >
         <div className="max-w-md mx-auto space-y-2">
-          {/* Main Total Card (Always visible — sits on top of keypad when keypad is open) */}
+          {/* Main Total Card (Always visible — sits cleanly above keyboard) */}
           <div
-            className={`bg-navy dark:bg-navy-dark rounded-lg text-white shadow-md ${activeDenom ? 'p-2 sm:p-2.5' : 'p-2.5 sm:p-3'
+            className={`bg-navy dark:bg-navy-dark rounded-lg text-white shadow-md ${isKeypadOpen ? 'p-2 sm:p-2.5' : 'p-2.5 sm:p-3'
               }`}
           >
             <div className="flex items-center justify-between">
@@ -584,7 +610,7 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
                   Total Notes
                 </span>
                 <span
-                  className={`font-mono font-bold text-warmWhite ${activeDenom ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
+                  className={`font-mono font-bold text-warmWhite ${isKeypadOpen ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
                     }`}
                 >
                   {formatNumberOnly(totalNotes)}
@@ -597,7 +623,7 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
                   Grand Total
                 </span>
                 <span
-                  className={`font-mono font-extrabold text-emerald-400 tracking-tight ${activeDenom ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'
+                  className={`font-mono font-extrabold text-emerald-400 tracking-tight ${isKeypadOpen ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'
                     }`}
                 >
                   {formatCurrency(grandTotal, currencySymbol)}
@@ -613,10 +639,11 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
             )}
           </div>
 
-          {/* Action Buttons Bar (Always visible above keypad so Share/Save are 1 tap away) */}
+          {/* Action Buttons Bar */}
           <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               onClick={() => {
+                closeAdjustPopup();
                 closeKeypad();
                 onOpenShare();
               }}
@@ -629,6 +656,7 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
 
             <button
               onClick={() => {
+                closeAdjustPopup();
                 closeKeypad();
                 onOpenSaveNoteDialog();
               }}
@@ -643,6 +671,7 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
             {totalNotes > 0 && (
               <button
                 onClick={() => {
+                  closeAdjustPopup();
                   closeKeypad();
                   onResetQuantities();
                 }}
@@ -655,150 +684,47 @@ export const CashCalculator: React.FC<CashCalculatorProps> = ({
             )}
           </div>
 
-          {/* Compact 4-Column Built-In Android Keypad */}
-          {activeDenom && (
-            <div
-              className="pt-1.5 border-t border-lightGray dark:border-navy-light space-y-1.5"
-              role="region"
-              aria-label="Cash Quantity Keypad"
-            >
-              <div className="flex items-center justify-between px-1 text-[11px] font-mono text-gray-600 dark:text-gray-300">
-                <span className="font-semibold truncate">
-                  Editing:{' '}
-                  <strong className="text-navy dark:text-white">
-                    {currencySymbol}{formatNumberOnly(activeDenom.value)}
-                  </strong>{' '}
-                  × {formatNumberOnly(activeQty)}
-                </span>
-                <span className="font-bold text-totalGreen dark:text-emerald-400 shrink-0 ml-2">
-                  = {currencySymbol}{formatNumberOnly(activeDenom.value * activeQty)}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-4 gap-1 select-none">
-                <button
-                  type="button"
-                  onClick={() => appendDigits('1')}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  1
-                </button>
-                <button
-                  type="button"
-                  onClick={() => appendDigits('2')}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  2
-                </button>
-                <button
-                  type="button"
-                  onClick={() => appendDigits('3')}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  3
-                </button>
-                <button
-                  type="button"
-                  onClick={handleBackspace}
-                  className="h-9 rounded bg-lightGray-bg dark:bg-navy-card border border-lightGray dark:border-navy-light flex items-center justify-center text-navy dark:text-gray-200 active:bg-gray-200 dark:active:bg-navy"
-                  aria-label="Backspace"
-                >
-                  <Delete className="w-4 h-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => appendDigits('4')}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  4
-                </button>
-                <button
-                  type="button"
-                  onClick={() => appendDigits('5')}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  5
-                </button>
-                <button
-                  type="button"
-                  onClick={() => appendDigits('6')}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  6
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearActive}
-                  className="h-9 rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-xs font-bold text-actionRed active:bg-red-100"
-                >
-                  Clear
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => appendDigits('7')}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  7
-                </button>
-                <button
-                  type="button"
-                  onClick={() => appendDigits('8')}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  8
-                </button>
-                <button
-                  type="button"
-                  onClick={() => appendDigits('9')}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  9
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleMoveRow(1)}
-                  className="h-9 rounded bg-teal-subtle dark:bg-teal-subtleDark border border-teal/30 flex items-center justify-center gap-1 text-xs font-bold text-teal active:opacity-80"
-                  aria-label="Next denomination"
-                >
-                  <span>Next</span>
-                  <CornerDownRight className="w-3.5 h-3.5" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => appendDigits('00')}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-xs font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  00
-                </button>
-                <button
-                  type="button"
-                  onClick={() => appendDigits('0')}
-                  className="h-9 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light font-mono text-sm font-bold text-navy dark:text-white active:bg-gray-200 dark:active:bg-navy-card"
-                >
-                  0
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleMoveRow(-1)}
-                  className="h-9 rounded bg-lightGray-bg dark:bg-navy-card border border-lightGray dark:border-navy-light flex items-center justify-center gap-0.5 text-xs font-semibold text-navy dark:text-gray-200 active:bg-gray-200 dark:active:bg-navy"
-                  aria-label="Previous denomination"
-                >
-                  <ChevronUp className="w-3.5 h-3.5" />
-                  <span>Prev</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={closeKeypad}
-                  className="h-9 rounded bg-teal hover:bg-teal-dark text-white flex items-center justify-center gap-1 text-xs font-bold active:scale-[0.98]"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Done</span>
-                </button>
-              </div>
-            </div>
+          {/* Single Reusable Calculator Keyboard */}
+          {isKeypadOpen && (
+            <CalculatorKeyboard
+              headerLeft={
+                adjustDenom ? (
+                  <>
+                    Adjust{' '}
+                    <strong className="text-navy dark:text-white">
+                      {currencySymbol}{formatNumberOnly(adjustDenom.value)}
+                    </strong>{' '}
+                    (Current: {formatNumberOnly(adjustBaseQty)})
+                  </>
+                ) : activeDenom ? (
+                  <>
+                    Editing:{' '}
+                    <strong className="text-navy dark:text-white">
+                      {currencySymbol}{formatNumberOnly(activeDenom.value)}
+                    </strong>{' '}
+                    × {formatNumberOnly(activeQty)}
+                  </>
+                ) : null
+              }
+              headerRight={
+                adjustDenom ? (
+                  <span className="text-teal dark:text-teal-light">
+                    Input: {adjustStr === '' ? '0' : formatNumberOnly(adjustAmount)}
+                  </span>
+                ) : activeDenom ? (
+                  <>
+                    = {currencySymbol}{formatNumberOnly(activeDenom.value * activeQty)}
+                  </>
+                ) : null
+              }
+              isNavigationDisabled={Boolean(adjustDenom)}
+              onDigit={handleKeyboardDigit}
+              onBackspace={handleKeyboardBackspace}
+              onClear={handleKeyboardClear}
+              onNext={() => handleMoveRow(1)}
+              onPrev={() => handleMoveRow(-1)}
+              onDone={handleKeyboardDone}
+            />
           )}
         </div>
       </div>

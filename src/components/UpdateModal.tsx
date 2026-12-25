@@ -1,231 +1,177 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
   RefreshCw,
   Download,
-  CheckCircle2,
   AlertCircle,
   X,
-  Loader2,
 } from 'lucide-react';
-import { Capacitor } from '@capacitor/core';
-import {
-  checkForAppUpdate,
-  downloadAndInstallAppUpdate,
-  formatBytes,
-  getCurrentAppVersion,
-  notifyIfUpdateAvailable,
-  UpdateCheckResult,
-} from '../utils/appUpdater';
+import { UpdateCheckResult, formatBytes } from '../utils/appUpdater';
 
 interface UpdateModalProps {
   isOpen: boolean;
-  onClose: () => void;
-  onShowToast: (type: 'success' | 'error' | 'info', message: string) => void;
+  result: UpdateCheckResult | null;
+  isDownloading: boolean;
+  downloadProgress: number;
+  errorMessage: string | null;
+  onUpdateNow: () => void;
+  onLater: () => void;
 }
 
-type UpdateState = 'checking' | 'up-to-date' | 'available' | 'downloading' | 'error';
-
-export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose, onShowToast }) => {
-  const [state, setState] = useState<UpdateState>('checking');
-  const [currentVersion, setCurrentVersion] = useState<string>('1.4.5');
-  const [result, setResult] = useState<UpdateCheckResult | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [progress, setProgress] = useState<number>(0);
-
-  const runCheck = async () => {
-    setState('checking');
-    setErrorMsg(null);
-    setProgress(0);
-
-    try {
-      const installed = await getCurrentAppVersion();
-      setCurrentVersion(installed.versionName);
-
-      const res = await checkForAppUpdate();
-      setResult(res);
-      if (res.updateAvailable) {
-        setState('available');
-        notifyIfUpdateAvailable(res).catch(() => {});
-      } else {
-        setState('up-to-date');
-      }
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Could not check for updates. Please check your internet connection.');
-      setState('error');
-    }
-  };
-
-  useEffect(() => {
-    if (isOpen) {
-      runCheck();
-    }
-  }, [isOpen]);
-
-  if (!isOpen) return null;
-
-  const isNative = Capacitor.isNativePlatform();
-
-  const handleInstallUpdate = async () => {
-    if (!result?.downloadUrl) {
-      setErrorMsg('Update package is not ready yet. Please try again later.');
-      setState('error');
-      return;
-    }
-
-    setState('downloading');
-    setProgress(0);
-    setErrorMsg(null);
-
-    try {
-      await downloadAndInstallAppUpdate(result.downloadUrl, (evt) => {
-        setProgress(evt.progress);
-      });
-      if (isNative) {
-        onShowToast('info', 'Opening Android package installer...');
-        onClose();
-      } else {
-        onShowToast('success', 'Downloading latest APK...');
-        setState('available');
-      }
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to download or launch installer.');
-      setState('error');
-    }
-  };
+/**
+ * Compact startup & notification pop-up displayed when a newer published version is available.
+ */
+export const UpdateModal: React.FC<UpdateModalProps> = ({
+  isOpen,
+  result,
+  isDownloading,
+  downloadProgress,
+  errorMessage,
+  onUpdateNow,
+  onLater,
+}) => {
+  if (!isOpen || !result || !result.updateAvailable) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+      role="presentation"
+    >
       <div
-        className="w-full max-w-sm bg-white dark:bg-navy rounded-xl shadow-2xl border border-lightGray dark:border-navy-light overflow-hidden"
+        className="w-full max-w-sm bg-white dark:bg-navy rounded-lg shadow-xl border border-lightGray dark:border-navy-light overflow-hidden"
         role="dialog"
         aria-modal="true"
         aria-labelledby="update-modal-title"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3.5 border-b border-lightGray dark:border-navy-light">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded bg-teal-subtle dark:bg-teal-subtleDark text-teal flex items-center justify-center">
-              <RefreshCw className={`w-4 h-4 ${state === 'checking' ? 'animate-spin' : ''}`} />
+        {/* Compact Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-lightGray dark:border-navy-light bg-warmWhite dark:bg-navy-dark">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded bg-teal-subtle dark:bg-teal-subtleDark text-teal flex items-center justify-center shrink-0">
+              <RefreshCw className={`w-4 h-4 ${isDownloading ? 'animate-spin' : ''}`} />
             </div>
-            <div>
-              <h2 id="update-modal-title" className="text-sm font-bold text-navy dark:text-white">
-                App Updates
-              </h2>
-              <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                Installed: v{currentVersion}
-              </p>
-            </div>
+            <h2 id="update-modal-title" className="text-sm font-bold text-navy dark:text-white">
+              New update available
+            </h2>
           </div>
 
-          <button
-            onClick={onClose}
-            className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {!isDownloading && (
+            <button
+              type="button"
+              onClick={onLater}
+              className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded"
+              aria-label="Dismiss for now"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-4">
-          {state === 'checking' && (
-            <div className="py-6 flex flex-col items-center text-center gap-2.5">
-              <Loader2 className="w-7 h-7 animate-spin text-teal" />
-              <p className="text-xs font-semibold text-navy dark:text-white">
-                Checking for updates...
-              </p>
+        <div className="p-4 space-y-3">
+          {/* Version & Date Metadata */}
+          <div className="grid grid-cols-3 gap-2 p-2.5 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light text-[11px]">
+            <div>
+              <span className="block text-[10px] text-gray-500 dark:text-gray-400">
+                Installed
+              </span>
+              <span className="font-mono font-bold text-navy dark:text-white">
+                v{result.currentVersion}
+              </span>
             </div>
-          )}
-
-          {state === 'up-to-date' && result && (
-            <div className="py-4 flex flex-col items-center text-center gap-2">
-              <div className="w-11 h-11 rounded-full bg-mint dark:bg-mint-dark text-totalGreen flex items-center justify-center">
-                <CheckCircle2 className="w-6 h-6" />
-              </div>
-              <p className="text-sm font-bold text-navy dark:text-white">
-                You are on the latest version
-              </p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                SumNote v{result.currentVersion} is up to date.
-              </p>
+            <div>
+              <span className="block text-[10px] text-gray-500 dark:text-gray-400">
+                Latest
+              </span>
+              <span className="font-mono font-bold text-teal dark:text-teal-light">
+                v{result.latestVersion}
+              </span>
             </div>
-          )}
+            <div className="text-right">
+              <span className="block text-[10px] text-gray-500 dark:text-gray-400">
+                Released
+              </span>
+              <span className="font-medium text-navy dark:text-gray-200">
+                {result.releaseDate || 'Available'}
+              </span>
+            </div>
+          </div>
 
-          {state === 'available' && result && (
-            <div className="space-y-3.5">
-              <div className="p-3 rounded-lg bg-teal-subtle/40 dark:bg-teal-subtleDark/40 border border-teal/25">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-navy dark:text-white">
-                    Update Available
-                  </span>
-                  <span className="text-[11px] font-mono font-bold text-totalGreen dark:text-emerald-400">
-                    v{result.latestVersion}
-                  </span>
-                </div>
-                {result.assetSizeBytes && (
-                  <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
-                    Update Size: {formatBytes(result.assetSizeBytes)}
-                  </p>
-                )}
-              </div>
-
-              {result.releaseNotes && (
-                <div className="max-h-32 overflow-y-auto p-2.5 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light text-[11px] text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed">
-                  {result.releaseNotes}
-                </div>
+          {/* Scrollable Version-Specific What's New */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                What&apos;s new in v{result.latestVersion}
+              </h3>
+              {result.assetSizeBytes && (
+                <span className="text-[10px] font-mono text-gray-500 dark:text-gray-400">
+                  {formatBytes(result.assetSizeBytes)}
+                </span>
               )}
-
-              <button
-                onClick={handleInstallUpdate}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-teal hover:bg-teal-dark active:scale-[0.98] text-white text-xs font-bold transition-all shadow-sm"
-              >
-                <Download className="w-4 h-4" />
-                <span>Download & Install Update</span>
-              </button>
             </div>
-          )}
 
-          {state === 'downloading' && (
-            <div className="py-4 space-y-3">
+            <div className="max-h-36 overflow-y-auto p-2.5 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light">
+              {result.changelog.length > 0 ? (
+                <ul className="space-y-1 text-xs text-darkText dark:text-gray-200 list-disc pl-4">
+                  {result.changelog.map((item, idx) => (
+                    <li key={idx} className="leading-snug">
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-gray-600 dark:text-gray-300 leading-snug">
+                  SumNote v{result.latestVersion} update package is ready to install.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Download Progress */}
+          {isDownloading && (
+            <div className="space-y-1.5 pt-0.5">
               <div className="flex items-center justify-between text-xs font-semibold text-navy dark:text-white">
-                <span>Downloading Update...</span>
-                <span className="font-mono text-teal">{progress}%</span>
+                <span>Downloading update...</span>
+                <span className="font-mono text-teal">{downloadProgress}%</span>
               </div>
-              <div className="w-full h-2.5 bg-lightGray dark:bg-navy-dark rounded-full overflow-hidden">
+              <div className="w-full h-2 bg-lightGray dark:bg-navy-dark rounded overflow-hidden">
                 <div
                   className="h-full bg-teal transition-all duration-200"
-                  style={{ width: `${Math.max(progress, 4)}%` }}
+                  style={{ width: `${Math.max(downloadProgress, 4)}%` }}
                 />
               </div>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400 text-center">
-                Please wait. The Android installer will open automatically once finished.
+              <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                The Android installer will open once download completes.
               </p>
             </div>
           )}
 
-          {state === 'error' && (
-            <div className="space-y-3">
-              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/40 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-actionRed shrink-0 mt-0.5" />
-                <p className="text-xs text-red-700 dark:text-red-300 leading-relaxed">
-                  {errorMsg}
-                </p>
-              </div>
+          {/* Error Feedback */}
+          {errorMessage && !isDownloading && (
+            <div className="p-2.5 rounded bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/40 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-actionRed shrink-0 mt-0.5" />
+              <p className="text-xs text-red-700 dark:text-red-300 leading-snug">
+                {errorMessage}
+              </p>
+            </div>
+          )}
 
-              <div className="flex gap-2">
-                <button
-                  onClick={runCheck}
-                  className="flex-1 py-2 px-3 rounded-lg bg-teal text-white text-xs font-bold hover:bg-teal-dark"
-                >
-                  Retry
-                </button>
-                <button
-                  onClick={onClose}
-                  className="flex-1 py-2 px-3 rounded-lg border border-lightGray-border dark:border-navy-light text-xs font-semibold text-darkText dark:text-gray-200 hover:border-teal"
-                >
-                  Close
-                </button>
-              </div>
+          {/* Actions: Later & Update Now */}
+          {!isDownloading && (
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={onLater}
+                className="py-2 px-3 rounded border border-lightGray-border dark:border-navy-light text-xs font-semibold text-darkText dark:text-gray-200 hover:border-teal transition-colors"
+              >
+                Later
+              </button>
+              <button
+                type="button"
+                onClick={onUpdateNow}
+                className="py-2 px-3 rounded bg-teal hover:bg-teal-dark active:scale-[0.98] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Update Now</span>
+              </button>
             </div>
           )}
         </div>

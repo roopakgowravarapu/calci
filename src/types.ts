@@ -42,3 +42,15 @@ export interface AppSettings {
 }
 
 export type ActiveTab = 'cash' | 'calc' | 'notes' | 'settings';
+
+export type ReleaseStatus = 'published' | 'draft' | 'development';
+
+export interface ReleaseMetadataEntry {
+  versionName: string;
+  versionCode: number;
+  releaseDate: string;
+  status: ReleaseStatus;
+  changelog: string[];
+  downloadUrl: string;
+  assetSizeBytes?: number;
+}
