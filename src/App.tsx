@@ -17,6 +17,7 @@ import { ShareSheet } from './components/ShareSheet';
 import { SaveNoteDialog } from './components/SaveNoteDialog';
 import { ShareAppModal } from './components/ShareAppModal';
 import { UpdateModal } from './components/UpdateModal';
+import { WhatsNewModal } from './components/WhatsNewModal';
 import { AnnouncementModal } from './components/AnnouncementModal';
 import { Toast, ToastMessage } from './components/Toast';
 import {
@@ -91,6 +92,7 @@ export const App: React.FC = () => {
     };
   });
   const [isUpdatePopupOpen, setIsUpdatePopupOpen] = useState<boolean>(false);
+  const [isWhatsNewOpen, setIsWhatsNewOpen] = useState<boolean>(false);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState<boolean>(false);
   const [isDownloadingUpdate, setIsDownloadingUpdate] = useState<boolean>(false);
   const [downloadProgress, setDownloadProgress] = useState<number>(0);
@@ -224,11 +226,14 @@ export const App: React.FC = () => {
           if (Capacitor.isNativePlatform()) {
             notifyIfUpdateAvailable(res).catch(() => {});
           }
-          if (!manual && shouldShowStartupUpdatePopup(res, dismissedUpdateVersionRef.current, forceOpen)) {
+          if (manual || shouldShowStartupUpdatePopup(res, dismissedUpdateVersionRef.current, forceOpen)) {
             setIsUpdatePopupOpen(true);
           }
         } else {
           setIsUpdatePopupOpen(false);
+          if (manual) {
+            showToast('success', "You're up to date.");
+          }
         }
       } catch (err: any) {
         if (manual) {
@@ -350,6 +355,8 @@ export const App: React.FC = () => {
         }
       } else if (isUpdatePopupOpen) {
         handleLaterUpdate();
+      } else if (isWhatsNewOpen) {
+        setIsWhatsNewOpen(false);
       } else if (isShareAppModalOpen) {
         setIsShareAppModalOpen(false);
       } else if (isSaveNoteDialogOpen) {
@@ -376,6 +383,7 @@ export const App: React.FC = () => {
     activeAnnouncement,
     handleDismissAnnouncement,
     isUpdatePopupOpen,
+    isWhatsNewOpen,
     handleLaterUpdate,
     isShareAppModalOpen,
     isSaveNoteDialogOpen,
@@ -606,13 +614,9 @@ export const App: React.FC = () => {
             onClearAllData={handleClearAllData}
             onOpenShareApp={() => setIsShareAppModalOpen(true)}
             currentVersion={currentVersion}
-            updateResult={updateResult}
             isCheckingUpdate={isCheckingUpdate}
-            isDownloadingUpdate={isDownloadingUpdate}
-            downloadProgress={downloadProgress}
-            updateError={updateError}
             onCheckForUpdates={() => runUpdateCheck({ manual: true })}
-            onUpdateNow={handleUpdateNow}
+            onOpenWhatsNew={() => setIsWhatsNewOpen(true)}
           />
         )}
       </main>
@@ -681,6 +685,14 @@ export const App: React.FC = () => {
         errorMessage={updateError}
         onUpdateNow={handleUpdateNow}
         onLater={handleLaterUpdate}
+      />
+
+      {/* Installed Version What's New Pop-up */}
+      <WhatsNewModal
+        isOpen={isWhatsNewOpen}
+        installedVersion={currentVersion}
+        release={updateResult?.installedRelease || findReleaseByVersion(currentVersion)}
+        onClose={() => setIsWhatsNewOpen(false)}
       />
 
       {/* Announcement Modal */}

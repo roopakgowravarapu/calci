@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "versionName": "1.4.7",
+      "versionCode": 21,
+      "releaseDate": "2026-12-25",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.4.7/SumNote-v1.4.7.apk",
+      "changelog": [
+        "Restored the compact SumNote footer card in Settings with Check Updates, Share APK, and Developer details.",
+        "Added a clickable What's New row in Settings that opens a compact pop-up with the installed version, release date, and changelog.",
+        "Removed the standalone App Updates card while preserving automatic update detection, notifications, and Update Now installation.",
+        "Updated Check Updates to show \"You're up to date.\" when current or open the update pop-up directly when a newer release exists."
+      ]
+    },
+    {
       "versionName": "1.4.6",
       "versionCode": 20,
       "releaseDate": "2026-12-25",

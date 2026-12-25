@@ -10,13 +10,10 @@ import {
   FileCheck2,
   RefreshCw,
   Mail,
-  Download,
-  CheckCircle2,
-  AlertCircle,
+  FileText,
+  ChevronRight,
 } from 'lucide-react';
 import { AppSettings } from '../types';
-import { UpdateCheckResult, formatBytes } from '../utils/appUpdater';
-import { formatReleaseDate } from '../utils/releaseMetadata';
 
 interface SettingsSectionProps {
   settings: AppSettings;
@@ -25,13 +22,9 @@ interface SettingsSectionProps {
   onClearAllData: () => void;
   onOpenShareApp: () => void;
   currentVersion: string;
-  updateResult: UpdateCheckResult | null;
   isCheckingUpdate: boolean;
-  isDownloadingUpdate: boolean;
-  downloadProgress: number;
-  updateError: string | null;
   onCheckForUpdates: () => void;
-  onUpdateNow: () => void;
+  onOpenWhatsNew: () => void;
 }
 
 export const SettingsSection: React.FC<SettingsSectionProps> = ({
@@ -41,28 +34,11 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   onClearAllData,
   onOpenShareApp,
   currentVersion,
-  updateResult,
   isCheckingUpdate,
-  isDownloadingUpdate,
-  downloadProgress,
-  updateError,
   onCheckForUpdates,
-  onUpdateNow,
+  onOpenWhatsNew,
 }) => {
   const [showDeveloperEmail, setShowDeveloperEmail] = useState(false);
-
-  const hasUpdate = Boolean(updateResult?.updateAvailable);
-  const latestVersion = updateResult?.latestVersion || currentVersion;
-  const displayRelease = hasUpdate
-    ? updateResult?.latestRelease
-    : updateResult?.installedRelease || updateResult?.latestRelease;
-  const displayChangelog =
-    hasUpdate
-      ? updateResult?.changelog || []
-      : displayRelease?.changelog || updateResult?.changelog || [];
-  const displayDate = displayRelease?.releaseDate
-    ? formatReleaseDate(displayRelease.releaseDate)
-    : updateResult?.releaseDate || '';
   return (
     <div className="max-w-md mx-auto w-full px-3 sm:px-4 pt-3 pb-24 space-y-3.5 min-h-[calc(100vh-3.5rem-3.5rem)]">
       {/* Share SumNote App Card */}
@@ -293,166 +269,61 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
         </div>
       </div>
 
-      {/* App Updates Section (Single source of truth for version status & changelog) */}
-      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light overflow-hidden shadow-2xs">
-        <div className="px-4 py-2.5 border-b border-lightGray dark:border-navy-light flex items-center justify-between">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-            App Updates
-          </h3>
-          <span
-            className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-              hasUpdate
-                ? 'bg-teal-subtle dark:bg-teal-subtleDark text-teal'
-                : 'bg-mint/60 dark:bg-navy-card text-totalGreen dark:text-emerald-400'
-            }`}
-          >
-            {hasUpdate ? 'Update Ready' : 'Up to Date'}
-          </span>
-        </div>
-
-        <div className="p-4 space-y-3">
-          {/* Version Summary Row */}
-          <div className="grid grid-cols-2 gap-2 p-2.5 rounded bg-warmWhite dark:bg-navy-dark border border-lightGray dark:border-navy-light text-xs">
-            <div>
-              <span className="block text-[10px] text-gray-500 dark:text-gray-400">
-                Current version
-              </span>
-              <span className="font-mono font-bold text-navy dark:text-white">
-                v{currentVersion}
-              </span>
+      {/* About SumNote Footer (v1.4.5 layout + What's New row) */}
+      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light p-3.5 sm:p-4 shadow-2xs">
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-7 h-7 rounded bg-navy dark:bg-teal flex items-center justify-center text-white font-bold text-xs shrink-0">
+              ₹
             </div>
-            <div className="text-right">
-              <span className="block text-[10px] text-gray-500 dark:text-gray-400">
-                Latest version
-              </span>
-              <span
-                className={`font-mono font-bold ${
-                  hasUpdate ? 'text-teal dark:text-teal-light' : 'text-navy dark:text-white'
-                }`}
-              >
-                v{latestVersion}
-              </span>
-            </div>
-          </div>
-
-          {/* Exact Update Status Banner */}
-          <div className="flex items-start gap-2 text-xs">
-            {hasUpdate ? (
-              <Download className="w-4 h-4 text-teal shrink-0 mt-0.5" />
-            ) : (
-              <CheckCircle2 className="w-4 h-4 text-totalGreen shrink-0 mt-0.5" />
-            )}
             <div className="min-w-0">
-              <p className="font-semibold text-navy dark:text-white">
-                {hasUpdate
-                  ? `Version ${latestVersion} is available.`
-                  : "You're using the latest version of SumNote."}
+              <h4 className="text-xs font-bold text-navy dark:text-white leading-tight truncate">
+                SumNote v{currentVersion}
+              </h4>
+              <p className="text-[10px] text-teal font-medium truncate">
+                Premium Cash Utility (INR Only)
               </p>
-              {(displayDate || (hasUpdate && updateResult?.assetSizeBytes)) && (
-                <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">
-                  {displayDate ? `Released ${displayDate}` : ''}
-                  {displayDate && hasUpdate && updateResult?.assetSizeBytes ? ' • ' : ''}
-                  {hasUpdate && updateResult?.assetSizeBytes
-                    ? formatBytes(updateResult.assetSizeBytes)
-                    : ''}
-                </p>
-              )}
             </div>
           </div>
 
-          {/* Error Banner (if offline or check/download failed) */}
-          {updateError && (
-            <div className="p-2.5 rounded bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/40 flex items-start gap-2 text-[11px] text-red-700 dark:text-red-300">
-              <AlertCircle className="w-3.5 h-3.5 text-actionRed shrink-0 mt-0.5" />
-              <span>{updateError}</span>
-            </div>
-          )}
-
-          {/* Download Progress */}
-          {isDownloadingUpdate && (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-navy dark:text-white">
-                <span>Downloading update...</span>
-                <span className="font-mono text-teal">{downloadProgress}%</span>
-              </div>
-              <div className="w-full h-2 bg-lightGray dark:bg-navy-dark rounded overflow-hidden">
-                <div
-                  className="h-full bg-teal transition-all duration-200"
-                  style={{ width: `${Math.max(downloadProgress, 4)}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Update Controls (no duplicate or contradictory buttons) */}
-          <div className="flex items-center gap-2">
-            {hasUpdate && !isDownloadingUpdate && (
-              <button
-                type="button"
-                onClick={onUpdateNow}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded bg-teal hover:bg-teal-dark active:scale-[0.98] text-white text-xs font-bold transition-all"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Update Now</span>
-              </button>
-            )}
-
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={onCheckForUpdates}
-              disabled={isCheckingUpdate || isDownloadingUpdate}
-              className={`${
-                hasUpdate ? 'px-3' : 'w-full'
-              } flex items-center justify-center gap-1.5 py-2 px-3 rounded border border-lightGray-border dark:border-navy-light bg-warmWhite dark:bg-navy-dark hover:border-teal text-xs font-semibold text-navy dark:text-gray-200 transition-colors disabled:opacity-50`}
+              disabled={isCheckingUpdate}
+              className="flex flex-col items-center gap-0.5 text-[10px] sm:text-[11px] font-bold text-teal hover:underline disabled:opacity-60"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin text-teal' : 'text-teal'}`} />
-              <span>{isCheckingUpdate ? 'Checking...' : 'Check for Updates'}</span>
+              <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+              <span>Check Updates</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenShareApp}
+              className="flex flex-col items-center gap-0.5 text-[10px] sm:text-[11px] font-bold text-teal hover:underline"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Share APK</span>
             </button>
           </div>
-
-          {/* Centralized What's New Section */}
-          {displayChangelog.length > 0 && (
-            <div className="pt-2.5 border-t border-lightGray dark:border-navy-light space-y-1.5">
-              <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                What&apos;s new in Version {displayRelease?.versionName || latestVersion}
-              </h4>
-              <ul className="space-y-1 text-[11px] text-darkText dark:text-gray-300 list-disc pl-4">
-                {displayChangelog.map((line, idx) => (
-                  <li key={idx} className="leading-relaxed">
-                    {line}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
         </div>
-      </div>
 
-      {/* About SumNote */}
-      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light p-4 shadow-2xs">
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded bg-navy dark:bg-teal flex items-center justify-center text-white font-bold text-xs">
-              ₹
-            </div>
-            <div>
-              <h4 className="text-xs font-bold text-navy dark:text-white">
-                SumNote v{currentVersion}
-              </h4>
-              <p className="text-[10px] text-teal font-medium">Premium Cash Utility (INR Only)</p>
-            </div>
-          </div>
-
+        {/* What's New Row */}
+        <div className="mt-2.5 border-t border-lightGray dark:border-navy-light">
           <button
-            onClick={onOpenShareApp}
-            className="flex items-center gap-1 text-[11px] font-bold text-teal hover:underline"
+            type="button"
+            onClick={onOpenWhatsNew}
+            className="w-full py-2.5 flex items-center justify-between text-left hover:opacity-80 transition-opacity"
           >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>Share APK</span>
+            <span className="flex items-center gap-2">
+              <FileText className="w-3.5 h-3.5 text-teal shrink-0" />
+              <span className="text-xs font-bold text-navy dark:text-white">What&apos;s New</span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />
           </button>
         </div>
 
-        <div className="mt-2.5 pt-2.5 border-t border-lightGray dark:border-navy-light space-y-1.5">
+        {/* Developer Row */}
+        <div className="pt-2.5 border-t border-lightGray dark:border-navy-light space-y-1.5">
           <div className="flex items-center justify-between text-[11px]">
             <span className="text-gray-500 dark:text-gray-400">Developer</span>
             <button
