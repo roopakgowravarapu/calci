@@ -41,6 +41,7 @@ interface AppUpdatePluginInterface {
     version: string;
     title?: string;
     body?: string;
+    downloadUrl?: string;
   }): Promise<{ shown: boolean }>;
   checkLatestRelease(options: { repo: string }): Promise<{
     tagName: string;
@@ -59,7 +60,7 @@ interface AppUpdatePluginInterface {
 const NativeAppUpdate = registerPlugin<AppUpdatePluginInterface>('AppUpdate');
 
 export const DEFAULT_GITHUB_REPO = 'roopakgowravarapu/calci';
-export const FALLBACK_APP_VERSION = '1.4.10';
+export const FALLBACK_APP_VERSION = '1.4.12';
 const REPO_STORAGE_KEY = 'sumnote_update_repo';
 
 export { compareVersions };
@@ -451,6 +452,7 @@ export async function notifyIfUpdateAvailable(
         res.changelog.length > 0
           ? res.changelog[0]
           : 'A new update is ready. Tap to open SumNote and install.',
+      downloadUrl: res.downloadUrl || undefined,
     });
 
     if (notif?.shown && store) {

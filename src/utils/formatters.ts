@@ -114,18 +114,14 @@ export function formatDateLabel(date: Date = new Date()): string {
 }
 
 /**
- * Generates exact CASH SUMMARY text format with independent Date/Time & Note controls:
+ * Generates compact, WhatsApp-aligned CASH SUMMARY text format:
  *
- *         *CASH SUMMARY*
- *
- * ────────────────────────
- * ```
- * ₹2,000  ×  3  =  ₹6,000
- * ₹10     ×  2  =     ₹20
- * ```
- * ────────────────────────
+ *         *CASH SUMMARY*
+ * ───────────────────────────
+ * ```₹2,000   ×   3   =   ₹6,000
+ * ₹10      ×   2   =      ₹20```
+ * ───────────────────────────
  * Total Notes: 5
- *
  * *GRAND TOTAL: ₹6,020*
  */
 export function generateTextSummary(
@@ -151,18 +147,21 @@ export function generateTextSummary(
   const maxQtyLen = formattedRows.length > 0 ? Math.max(...formattedRows.map((r) => r.qtyStr.length)) : 0;
   const maxAmountLen = formattedRows.length > 0 ? Math.max(...formattedRows.map((r) => r.amountStr.length)) : 0;
 
-  const rowWidth = formattedRows.length > 0 ? maxDenomLen + 5 + maxQtyLen + 5 + maxAmountLen : 24;
-  const separatorLen = Math.max(24, rowWidth);
+  const colSep = '   ';
+  const rowWidth = formattedRows.length > 0
+    ? maxDenomLen + colSep.length + 1 + colSep.length + maxQtyLen + colSep.length + 1 + colSep.length + maxAmountLen
+    : 27;
+  const separatorLen = Math.max(27, rowWidth);
   const separator = '─'.repeat(separatorLen);
 
   const heading = 'CASH SUMMARY';
-  const headingSpaces = ' '.repeat(Math.max(4, Math.round((separatorLen - heading.length) * 0.7)));
+  // Use figure spaces (\u2007) so WhatsApp preserves leading centering whitespace
+  const headingSpaces = '\u2007'.repeat(Math.max(4, Math.round((separatorLen - heading.length) * 0.55)));
 
-  const lines: string[] = [`${headingSpaces}*${heading}*`, ''];
+  const lines: string[] = [`${headingSpaces}*${heading}*`];
 
   if (includeDateTime) {
     lines.push(`Date: ${formatSummaryDateTime(date)}`);
-    lines.push('');
   }
 
   lines.push(separator);
@@ -170,14 +169,14 @@ export function generateTextSummary(
   if (filtered.length === 0) {
     lines.push('No cash entered.');
   } else {
-    lines.push('```');
-    formattedRows.forEach((r) => {
+    const monoRows = formattedRows.map((r) => {
       const paddedDenom = r.denomStr.padEnd(maxDenomLen, ' ');
       const paddedQty = r.qtyStr.padEnd(maxQtyLen, ' ');
       const paddedAmount = r.amountStr.padStart(maxAmountLen, ' ');
-      lines.push(`${paddedDenom}  ×  ${paddedQty}  =  ${paddedAmount}`);
+      return `${paddedDenom}${colSep}×${colSep}${paddedQty}${colSep}=${colSep}${paddedAmount}`;
     });
-    lines.push('```');
+    // Attach ``` directly to first/last character so WhatsApp renders monospace reliably
+    lines.push(`\`\`\`${monoRows.join('\n')}\`\`\``);
   }
 
   lines.push(separator);
@@ -188,7 +187,6 @@ export function generateTextSummary(
   }
 
   lines.push(`Total Notes: ${formatNumberOnly(totalNotes)}`);
-  lines.push('');
   lines.push(`*GRAND TOTAL: ${formatCurrency(grandTotal)}*`);
 
   return lines.join('\n');

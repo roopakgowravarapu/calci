@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "versionName": "1.4.12",
+      "versionCode": 26,
+      "releaseDate": "2026-12-28",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.4.12/SumNote-v1.4.12.apk",
+      "changelog": [
+        "Replaced the notification icon with a crisp monochrome SumNote logo across status bar, lock screen, and notification shade.",
+        "Added Update Now and Later action buttons directly inside Android update notifications and lock screen.",
+        "Tapping Update Now in the notification downloads the update in the background with progress; Later dismisses it for 24 hours."
+      ]
+    },
+    {
       "versionName": "1.4.10",
       "versionCode": 24,
       "releaseDate": "2026-12-28",

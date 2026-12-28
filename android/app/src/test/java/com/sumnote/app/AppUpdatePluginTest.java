@@ -27,4 +27,11 @@ public class AppUpdatePluginTest {
             + "Improved automatic startup update detection.";
         assertEquals(expected, AppUpdatePlugin.extractReleaseNotesFromHtml(html));
     }
+
+    @Test
+    public void compareSemver_handlesMultiDigitVersions() {
+        assertEquals(1, AppUpdatePlugin.compareSemver("1.4.10", "1.4.9"));
+        assertEquals(-1, AppUpdatePlugin.compareSemver("1.4.9", "1.4.10"));
+        assertEquals(0, AppUpdatePlugin.compareSemver("v1.4.10", "1.4.10"));
+    }
 }

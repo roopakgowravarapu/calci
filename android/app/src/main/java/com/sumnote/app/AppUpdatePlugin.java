@@ -1,11 +1,14 @@
 package com.sumnote.app;
 
 import android.Manifest;
+import android.app.AlarmManager;
+import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -33,6 +36,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -49,13 +53,46 @@ import org.json.JSONObject;
 )
 public class AppUpdatePlugin extends Plugin {
 
-    private static final String UPDATE_CHANNEL_ID = "sumnote_updates_v2";
-    private static final int UPDATE_NOTIFICATION_ID = 1001;
+    static final String UPDATE_CHANNEL_ID = "sumnote_updates_v2";
+    static final int UPDATE_NOTIFICATION_ID = 1001;
+    static final int REQUEST_CODE_UPDATE_ACTION = 1002;
+    static final int REQUEST_CODE_LATER_ACTION = 1003;
+    static final int REQUEST_CODE_INSTALL = 1004;
+    static final int REQUEST_CODE_REMINDER = 1005;
+
+    static final String PREFS_NAME = "sumnote_update_prefs";
+    static final String KEY_SNOOZED_VERSION = "later_snoozed_version";
+    static final String KEY_REMIND_AT_MS = "later_remind_at_ms";
+    static final String KEY_SNOOZED_TITLE = "later_snoozed_title";
+    static final String KEY_SNOOZED_BODY = "later_snoozed_body";
+    static final String KEY_SNOOZED_URL = "later_snoozed_url";
+
+    static final String ACTION_UPDATE_NOW = "com.sumnote.app.ACTION_UPDATE_NOW";
+    static final String ACTION_LATER = "com.sumnote.app.ACTION_LATER";
+    static final String ACTION_REMIND_UPDATE = "com.sumnote.app.ACTION_REMIND_UPDATE";
+
+    static final String EXTRA_VERSION = "extra_version";
+    static final String EXTRA_TITLE = "extra_title";
+    static final String EXTRA_BODY = "extra_body";
+    static final String EXTRA_DOWNLOAD_URL = "extra_download_url";
+
+    static final long REMINDER_DELAY_MS = 24L * 60L * 60L * 1000L;
+
+    private static final AtomicBoolean IS_DOWNLOADING = new AtomicBoolean(false);
+
+    interface DownloadProgressListener {
+        void onProgress(int percent, long downloadedBytes, long totalBytes);
+    }
+
+    static boolean isDownloadInProgress() {
+        return IS_DOWNLOADING.get();
+    }
 
     @PluginMethod
     public void getInstalledVersion(PluginCall call) {
         try {
             Context context = getContext();
+            reconcileSnoozeIfUpdated(context);
             PackageInfo pInfo = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
             JSObject ret = new JSObject();
             ret.put("versionName", pInfo.versionName != null ? pInfo.versionName : "1.0");
@@ -143,92 +180,18 @@ public class AppUpdatePlugin extends Plugin {
         }
 
         new Thread(() -> {
-            HttpURLConnection connection = null;
             try {
-                Context context = getContext();
-                File apkFile = new File(context.getCacheDir(), "SumNote-update.apk");
-                if (apkFile.exists()) {
-                    apkFile.delete();
-                }
-
-                String currentUrl = downloadUrl;
-                int redirectCount = 0;
-                while (redirectCount < 5) {
-                    URL url = new URL(currentUrl);
-                    connection = (HttpURLConnection) url.openConnection();
-                    connection.setInstanceFollowRedirects(true);
-                    connection.setConnectTimeout(15000);
-                    connection.setReadTimeout(30000);
-                    connection.setRequestProperty("User-Agent", "SumNote-Android-Updater");
-                    connection.connect();
-
-                    int status = connection.getResponseCode();
-                    if (status == HttpURLConnection.HTTP_MOVED_TEMP
-                            || status == HttpURLConnection.HTTP_MOVED_PERM
-                            || status == 307
-                            || status == 308) {
-                        String nextUrl = connection.getHeaderField("Location");
-                        connection.disconnect();
-                        if (nextUrl == null || nextUrl.isEmpty()) {
-                            throw new Exception("Redirect location missing.");
-                        }
-                        currentUrl = nextUrl;
-                        redirectCount++;
-                        continue;
+                Intent installIntent = downloadApkAndBuildInstallIntent(
+                    getContext(),
+                    downloadUrl,
+                    (percent, downloadedBytes, totalBytes) -> {
+                        JSObject progress = new JSObject();
+                        progress.put("progress", percent);
+                        progress.put("downloadedBytes", downloadedBytes);
+                        progress.put("totalBytes", totalBytes);
+                        notifyListeners("updateProgress", progress);
                     }
-                    break;
-                }
-
-                if (connection == null) {
-                    throw new Exception("Could not open connection.");
-                }
-
-                int responseCode = connection.getResponseCode();
-                if (responseCode < 200 || responseCode >= 300) {
-                    throw new Exception("Download failed with HTTP " + responseCode);
-                }
-
-                long totalBytes = connection.getContentLengthLong();
-                long downloadedBytes = 0;
-                int lastReportedPercent = -1;
-
-                try (InputStream input = new BufferedInputStream(connection.getInputStream());
-                     FileOutputStream output = new FileOutputStream(apkFile)) {
-                    byte[] buffer = new byte[32768];
-                    int bytesRead;
-                    while ((bytesRead = input.read(buffer)) != -1) {
-                        output.write(buffer, 0, bytesRead);
-                        downloadedBytes += bytesRead;
-
-                        if (totalBytes > 0) {
-                            int percent = (int) ((downloadedBytes * 100L) / totalBytes);
-                            if (percent != lastReportedPercent) {
-                                lastReportedPercent = percent;
-                                JSObject progress = new JSObject();
-                                progress.put("progress", percent);
-                                progress.put("downloadedBytes", downloadedBytes);
-                                progress.put("totalBytes", totalBytes);
-                                notifyListeners("updateProgress", progress);
-                            }
-                        }
-                    }
-                    output.flush();
-                }
-
-                if (!apkFile.exists() || apkFile.length() == 0) {
-                    throw new Exception("Downloaded APK file is empty.");
-                }
-
-                Uri apkUri = FileProvider.getUriForFile(
-                    context,
-                    context.getPackageName() + ".fileprovider",
-                    apkFile
                 );
-
-                Intent installIntent = new Intent(Intent.ACTION_VIEW);
-                installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
-                installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
                 getActivity().runOnUiThread(() -> {
                     getActivity().startActivity(installIntent);
@@ -236,12 +199,107 @@ public class AppUpdatePlugin extends Plugin {
                 });
             } catch (Exception e) {
                 call.reject("Update download failed: " + e.getMessage(), e);
-            } finally {
-                if (connection != null) {
-                    connection.disconnect();
-                }
             }
         }).start();
+    }
+
+    static Intent downloadApkAndBuildInstallIntent(
+        Context context,
+        String downloadUrl,
+        DownloadProgressListener listener
+    ) throws Exception {
+        if (!IS_DOWNLOADING.compareAndSet(false, true)) {
+            throw new IllegalStateException("An update download is already in progress.");
+        }
+
+        HttpURLConnection connection = null;
+        try {
+            File apkFile = new File(context.getCacheDir(), "SumNote-update.apk");
+            if (apkFile.exists()) {
+                apkFile.delete();
+            }
+
+            String currentUrl = downloadUrl;
+            int redirectCount = 0;
+            while (redirectCount < 5) {
+                URL url = new URL(currentUrl);
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setInstanceFollowRedirects(true);
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(30000);
+                connection.setRequestProperty("User-Agent", "SumNote-Android-Updater");
+                connection.connect();
+
+                int status = connection.getResponseCode();
+                if (status == HttpURLConnection.HTTP_MOVED_TEMP
+                        || status == HttpURLConnection.HTTP_MOVED_PERM
+                        || status == 307
+                        || status == 308) {
+                    String nextUrl = connection.getHeaderField("Location");
+                    connection.disconnect();
+                    if (nextUrl == null || nextUrl.isEmpty()) {
+                        throw new Exception("Redirect location missing.");
+                    }
+                    currentUrl = nextUrl;
+                    redirectCount++;
+                    continue;
+                }
+                break;
+            }
+
+            if (connection == null) {
+                throw new Exception("Could not open connection.");
+            }
+
+            int responseCode = connection.getResponseCode();
+            if (responseCode < 200 || responseCode >= 300) {
+                throw new Exception("Download failed with HTTP " + responseCode);
+            }
+
+            long totalBytes = connection.getContentLengthLong();
+            long downloadedBytes = 0;
+            int lastReportedPercent = -1;
+
+            try (InputStream input = new BufferedInputStream(connection.getInputStream());
+                 FileOutputStream output = new FileOutputStream(apkFile)) {
+                byte[] buffer = new byte[32768];
+                int bytesRead;
+                while ((bytesRead = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, bytesRead);
+                    downloadedBytes += bytesRead;
+
+                    if (totalBytes > 0 && listener != null) {
+                        int percent = (int) ((downloadedBytes * 100L) / totalBytes);
+                        if (percent != lastReportedPercent) {
+                            lastReportedPercent = percent;
+                            listener.onProgress(percent, downloadedBytes, totalBytes);
+                        }
+                    }
+                }
+                output.flush();
+            }
+
+            if (!apkFile.exists() || apkFile.length() == 0) {
+                throw new Exception("Downloaded APK file is empty.");
+            }
+
+            Uri apkUri = FileProvider.getUriForFile(
+                context,
+                context.getPackageName() + ".fileprovider",
+                apkFile
+            );
+
+            Intent installIntent = new Intent(Intent.ACTION_VIEW);
+            installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+            installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            return installIntent;
+        } finally {
+            IS_DOWNLOADING.set(false);
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
     }
 
     @PluginMethod
@@ -283,70 +341,268 @@ public class AppUpdatePlugin extends Plugin {
         String body = call.getString(
             "body",
             version != null && !version.isEmpty()
-                ? "Version v" + version + " is ready. Tap to open SumNote and update."
-                : "A new version of SumNote is available. Tap to update."
+                ? "Version v" + version + " is ready. Tap to update."
+                : "A new version of SumNote is available."
         );
+        String downloadUrl = call.getString("downloadUrl", "");
 
         try {
-            Context context = getContext();
-
-            if (Build.VERSION.SDK_INT >= 33) {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                        != PackageManager.PERMISSION_GRANTED) {
-                    JSObject ret = new JSObject();
-                    ret.put("shown", false);
-                    call.resolve(ret);
-                    return;
-                }
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationManager manager = context.getSystemService(NotificationManager.class);
-                if (manager != null) {
-                    NotificationChannel channel = new NotificationChannel(
-                        UPDATE_CHANNEL_ID,
-                        "App Updates",
-                        NotificationManager.IMPORTANCE_HIGH
-                    );
-                    channel.setDescription("Notifications when a new version of SumNote is available");
-                    manager.createNotificationChannel(channel);
-                }
-            }
-
-            Intent openIntent = new Intent(context, MainActivity.class);
-            openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            openIntent.putExtra("open_update", true);
-
-            int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
-            }
-            PendingIntent pendingIntent = PendingIntent.getActivity(
-                context,
-                UPDATE_NOTIFICATION_ID,
-                openIntent,
-                pendingFlags
-            );
-
-            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setColor(0x087F8C)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setDefaults(NotificationCompat.DEFAULT_ALL)
-                .setAutoCancel(true)
-                .setContentIntent(pendingIntent);
-
-            NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, builder.build());
-
+            boolean shown = postUpdateNotification(getContext(), version, title, body, downloadUrl, false);
             JSObject ret = new JSObject();
-            ret.put("shown", true);
+            ret.put("shown", shown);
             call.resolve(ret);
         } catch (Exception e) {
             call.reject("Failed to show update notification: " + e.getMessage(), e);
         }
+    }
+
+    static void ensureUpdateChannel(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
+            if (manager != null) {
+                NotificationChannel channel = new NotificationChannel(
+                    UPDATE_CHANNEL_ID,
+                    "App Updates",
+                    NotificationManager.IMPORTANCE_HIGH
+                );
+                channel.setDescription("Notifications when a new version of SumNote is available");
+                channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                manager.createNotificationChannel(channel);
+            }
+        }
+    }
+
+    static boolean postUpdateNotification(
+        Context context,
+        String version,
+        String title,
+        String body,
+        String downloadUrl,
+        boolean ignoreSnooze
+    ) {
+        reconcileSnoozeIfUpdated(context);
+
+        if (IS_DOWNLOADING.get()) {
+            return false;
+        }
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+        }
+
+        if (!ignoreSnooze && version != null && !version.isEmpty()) {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String snoozedVersion = prefs.getString(KEY_SNOOZED_VERSION, "");
+            long remindAtMs = prefs.getLong(KEY_REMIND_AT_MS, 0L);
+            if (version.equals(snoozedVersion) && System.currentTimeMillis() < remindAtMs) {
+                return false;
+            }
+        }
+
+        ensureUpdateChannel(context);
+
+        Intent openIntent = new Intent(context, MainActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        openIntent.putExtra("open_update", true);
+
+        int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        PendingIntent openPendingIntent = PendingIntent.getActivity(
+            context,
+            UPDATE_NOTIFICATION_ID,
+            openIntent,
+            pendingFlags
+        );
+
+        PendingIntent updateNowPi = buildUpdateActionPendingIntent(context, version, title, body, downloadUrl);
+        PendingIntent laterPi = buildLaterActionPendingIntent(context, version, title, body, downloadUrl);
+
+        String resolvedTitle = (title != null && !title.isEmpty()) ? title : "SumNote Update Available";
+        String resolvedBody = (body != null && !body.isEmpty())
+            ? body
+            : "A new update is ready to install.";
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0x087F8C)
+            .setContentTitle(resolvedTitle)
+            .setContentText(resolvedBody)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(resolvedBody))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setContentIntent(openPendingIntent)
+            .addAction(0, "Update Now", updateNowPi)
+            .addAction(0, "Later", laterPi);
+
+        NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, builder.build());
+        return true;
+    }
+
+    static PendingIntent buildUpdateActionPendingIntent(
+        Context context,
+        String version,
+        String title,
+        String body,
+        String downloadUrl
+    ) {
+        Intent intent = new Intent(context, UpdateActionReceiver.class);
+        intent.setAction(ACTION_UPDATE_NOW);
+        intent.putExtra(EXTRA_VERSION, version != null ? version : "");
+        intent.putExtra(EXTRA_TITLE, title != null ? title : "");
+        intent.putExtra(EXTRA_BODY, body != null ? body : "");
+        intent.putExtra(EXTRA_DOWNLOAD_URL, downloadUrl != null ? downloadUrl : "");
+
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        return PendingIntent.getBroadcast(context, REQUEST_CODE_UPDATE_ACTION, intent, flags);
+    }
+
+    static PendingIntent buildLaterActionPendingIntent(
+        Context context,
+        String version,
+        String title,
+        String body,
+        String downloadUrl
+    ) {
+        Intent intent = new Intent(context, UpdateActionReceiver.class);
+        intent.setAction(ACTION_LATER);
+        intent.putExtra(EXTRA_VERSION, version != null ? version : "");
+        intent.putExtra(EXTRA_TITLE, title != null ? title : "");
+        intent.putExtra(EXTRA_BODY, body != null ? body : "");
+        intent.putExtra(EXTRA_DOWNLOAD_URL, downloadUrl != null ? downloadUrl : "");
+
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        return PendingIntent.getBroadcast(context, REQUEST_CODE_LATER_ACTION, intent, flags);
+    }
+
+    static PendingIntent buildReminderPendingIntent(
+        Context context,
+        String version,
+        String title,
+        String body,
+        String downloadUrl
+    ) {
+        Intent intent = new Intent(context, UpdateActionReceiver.class);
+        intent.setAction(ACTION_REMIND_UPDATE);
+        intent.putExtra(EXTRA_VERSION, version != null ? version : "");
+        intent.putExtra(EXTRA_TITLE, title != null ? title : "");
+        intent.putExtra(EXTRA_BODY, body != null ? body : "");
+        intent.putExtra(EXTRA_DOWNLOAD_URL, downloadUrl != null ? downloadUrl : "");
+
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        return PendingIntent.getBroadcast(context, REQUEST_CODE_REMINDER, intent, flags);
+    }
+
+    static void clearSnoozeAndCancelReminder(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit()
+            .remove(KEY_SNOOZED_VERSION)
+            .remove(KEY_REMIND_AT_MS)
+            .remove(KEY_SNOOZED_TITLE)
+            .remove(KEY_SNOOZED_BODY)
+            .remove(KEY_SNOOZED_URL)
+            .apply();
+
+        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager != null) {
+            PendingIntent pi = buildReminderPendingIntent(context, "", "", "", "");
+            alarmManager.cancel(pi);
+        }
+    }
+
+    static void reconcileSnoozeIfUpdated(Context context) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String snoozedVersion = prefs.getString(KEY_SNOOZED_VERSION, "");
+            if (snoozedVersion == null || snoozedVersion.isEmpty()) {
+                return;
+            }
+            PackageInfo pInfo = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            String installedVersion = pInfo.versionName != null ? pInfo.versionName : "1.0";
+            if (compareSemver(installedVersion, snoozedVersion) >= 0) {
+                clearSnoozeAndCancelReminder(context);
+                NotificationManagerCompat.from(context).cancel(UPDATE_NOTIFICATION_ID);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    static int compareSemver(String a, String b) {
+        String cleanA = (a == null ? "" : a).trim().replaceFirst("^[vV]", "").split("-")[0];
+        String cleanB = (b == null ? "" : b).trim().replaceFirst("^[vV]", "").split("-")[0];
+        String[] partsA = cleanA.isEmpty() ? new String[0] : cleanA.split("\\.");
+        String[] partsB = cleanB.isEmpty() ? new String[0] : cleanB.split("\\.");
+        int len = Math.max(partsA.length, partsB.length);
+        for (int i = 0; i < len; i++) {
+            int va = i < partsA.length ? parseIntSafe(partsA[i]) : 0;
+            int vb = i < partsB.length ? parseIntSafe(partsB[i]) : 0;
+            if (va != vb) {
+                return Integer.compare(va, vb);
+            }
+        }
+        return 0;
+    }
+
+    private static int parseIntSafe(String raw) {
+        try {
+            return Integer.parseInt(raw.replaceAll("[^0-9]", ""));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    static String resolveLatestApkDownloadUrlSync(String repo) {
+        HttpURLConnection conn = null;
+        try {
+            String currentUrl = "https://github.com/" + repo + "/releases/latest";
+            for (int i = 0; i < 5; i++) {
+                URL url = new URL(currentUrl);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+                conn.setUseCaches(false);
+                conn.setRequestProperty("User-Agent", "SumNote-Android");
+                int status = conn.getResponseCode();
+                if (status == HttpURLConnection.HTTP_MOVED_TEMP
+                        || status == HttpURLConnection.HTTP_MOVED_PERM
+                        || status == 307
+                        || status == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    if (loc == null || loc.isEmpty()) break;
+                    currentUrl = loc.startsWith("http") ? loc : "https://github.com" + loc;
+                } else {
+                    conn.disconnect();
+                    break;
+                }
+            }
+            Matcher tagMatcher = Pattern.compile("/releases/tag/([^/?#]+)").matcher(currentUrl);
+            if (tagMatcher.find()) {
+                String tagName = tagMatcher.group(1);
+                return "https://github.com/" + repo + "/releases/download/" + tagName + "/SumNote-" + tagName + ".apk";
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+        return "";
     }
 
     static String extractCommitShaFromAtom(String atomXml) {
