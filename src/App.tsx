@@ -88,6 +88,8 @@ export const App: React.FC = () => {
       releasePageUrl: '',
       latestRelease: installedRelease,
       installedRelease,
+      isInstalledWithdrawn: false,
+      isCorrectiveUpdate: false,
       source: 'remote-catalog',
     };
   });
@@ -312,9 +314,16 @@ export const App: React.FC = () => {
     setUpdateError(null);
 
     try {
-      await downloadAndInstallAppUpdate(updateResult.downloadUrl, (evt) => {
-        setDownloadProgress(evt.progress);
-      });
+      await downloadAndInstallAppUpdate(
+        updateResult.downloadUrl,
+        (evt) => {
+          setDownloadProgress(evt.progress);
+        },
+        {
+          versionName: updateResult.latestVersion,
+          expectedSha256: updateResult.latestRelease?.sha256,
+        }
+      );
       if (Capacitor.isNativePlatform()) {
         showToast('info', 'Opening Android package installer...');
       } else {

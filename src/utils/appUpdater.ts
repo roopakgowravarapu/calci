@@ -4,10 +4,13 @@ import {
   compareVersions,
   findReleaseByVersion,
   formatReleaseDate,
+  getApprovedStableRelease,
   getBundledReleaseCatalog,
   getLatestPublishedRelease,
+  isInstalledReleaseWithdrawn,
   isReleaseNewerThanInstalled,
   normalizeReleaseCatalog,
+  validateReleaseForDownload,
 } from './releaseMetadata';
 import {
   NOTIFIED_VERSION_STORAGE_KEY,
@@ -34,7 +37,7 @@ interface AppUpdatePluginInterface {
     releases?: unknown[];
     resolvedAssetSizeBytes?: number;
   }>;
-  downloadAndInstallApk(options: { url: string }): Promise<void>;
+  downloadAndInstallApk(options: { url: string; sha256?: string }): Promise<void>;
   checkNotificationPermission(): Promise<{ granted: boolean }>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
   showUpdateNotification(options: {
@@ -42,7 +45,9 @@ interface AppUpdatePluginInterface {
     title?: string;
     body?: string;
     downloadUrl?: string;
+    sha256?: string;
   }): Promise<{ shown: boolean }>;
+  cancelUpdateNotification(): Promise<void>;
   checkLatestRelease(options: { repo: string }): Promise<{
     tagName: string;
     latestVersion: string;
@@ -60,7 +65,7 @@ interface AppUpdatePluginInterface {
 const NativeAppUpdate = registerPlugin<AppUpdatePluginInterface>('AppUpdate');
 
 export const DEFAULT_GITHUB_REPO = 'roopakgowravarapu/calci';
-export const FALLBACK_APP_VERSION = '1.4.12';
+export const FALLBACK_APP_VERSION = '1.4.13';
 const REPO_STORAGE_KEY = 'sumnote_update_repo';
 
 export { compareVersions };
@@ -153,6 +158,8 @@ export interface UpdateCheckResult {
   releasePageUrl: string;
   latestRelease: ReleaseMetadataEntry | null;
   installedRelease: ReleaseMetadataEntry | null;
+  isInstalledWithdrawn: boolean;
+  isCorrectiveUpdate: boolean;
   source: 'remote-catalog' | 'github-release' | 'mock';
 }
 
@@ -189,6 +196,12 @@ function buildResult(
 
   const effectiveLatest = latest || installedRelease;
   const updateAvailable = latest ? isReleaseNewerThanInstalled(latest, installed) : false;
+  const isInstalledWithdrawn = isInstalledReleaseWithdrawn(installed, catalog, latest);
+  const isCorrectiveUpdate = Boolean(
+    updateAvailable &&
+      latest &&
+      (isInstalledWithdrawn || compareVersions(latest.versionName, installed.versionName) <= 0)
+  );
 
   const latestVersion = effectiveLatest?.versionName || installed.versionName;
   const latestVersionCode = effectiveLatest?.versionCode || installed.versionCode;
@@ -217,6 +230,8 @@ function buildResult(
     releasePageUrl: '',
     latestRelease: effectiveLatest,
     installedRelease,
+    isInstalledWithdrawn,
+    isCorrectiveUpdate,
     source,
   };
 }
@@ -247,8 +262,8 @@ export async function checkForAppUpdate(
   // 1. Test / Mock catalog injection (never used unless explicitly provided)
   if (overrides && 'remoteCatalog' in overrides) {
     const mockCatalog = normalizeReleaseCatalog(overrides.remoteCatalog);
-    const latestPublished = getLatestPublishedRelease(mockCatalog);
-    return buildResult(installed, latestPublished, mockCatalog, 'mock');
+    const approved = getApprovedStableRelease(overrides.remoteCatalog);
+    return buildResult(installed, approved, mockCatalog, 'mock');
   }
 
   const repo = getUpdateRepo();
@@ -261,20 +276,24 @@ export async function checkForAppUpdate(
     try {
       const rawCatalog = await nativeBridge.fetchReleaseCatalog({ repo });
       const catalog = normalizeReleaseCatalog(rawCatalog);
-      const latestPublished = getLatestPublishedRelease(catalog);
-      if (latestPublished) {
+      const approved = getApprovedStableRelease(rawCatalog) || getLatestPublishedRelease(catalog);
+      if (approved) {
         const resolvedSize =
           typeof rawCatalog?.resolvedAssetSizeBytes === 'number' &&
           rawCatalog.resolvedAssetSizeBytes > 0
             ? rawCatalog.resolvedAssetSizeBytes
             : null;
-        return buildResult(
+        const result = buildResult(
           installed,
-          latestPublished,
+          approved,
           catalog,
           'remote-catalog',
           resolvedSize
         );
+        if (!result.updateAvailable) {
+          nativeBridge.cancelUpdateNotification?.().catch(() => {});
+        }
+        return result;
       }
     } catch {
       // Remote releases.json unreachable or offline; fall back to GitHub Release check
@@ -323,9 +342,9 @@ export async function checkForAppUpdate(
     if (rawRes.ok) {
       const json = await rawRes.json();
       const catalog = normalizeReleaseCatalog(json);
-      const latestPublished = getLatestPublishedRelease(catalog);
-      if (latestPublished) {
-        return buildResult(installed, latestPublished, catalog, 'remote-catalog');
+      const approved = getApprovedStableRelease(json) || getLatestPublishedRelease(catalog);
+      if (approved) {
+        return buildResult(installed, approved, catalog, 'remote-catalog');
       }
     }
   } catch {
@@ -387,10 +406,63 @@ export async function checkForAppUpdate(
   );
 }
 
+export async function revalidateReleaseBeforeDownload(
+  targetVersion: string,
+  downloadUrl: string,
+  overrides?: UpdateCheckOverrides
+): Promise<ReleaseMetadataEntry> {
+  if (overrides && 'remoteCatalog' in overrides) {
+    const mockCatalog = normalizeReleaseCatalog(overrides.remoteCatalog);
+    const check = validateReleaseForDownload(targetVersion, downloadUrl, mockCatalog);
+    if (!check.valid || !check.release) {
+      throw new Error(check.reason || 'This release is no longer available.');
+    }
+    return check.release;
+  }
+
+  const repo = getUpdateRepo();
+  const isNative = overrides?.isNative ?? Capacitor.isNativePlatform();
+  const nativeBridge = overrides?.nativePlugin ?? NativeAppUpdate;
+
+  if (isNative) {
+    const rawCatalog = await nativeBridge.fetchReleaseCatalog({ repo });
+    const catalog = normalizeReleaseCatalog(rawCatalog);
+    const check = validateReleaseForDownload(targetVersion, downloadUrl, catalog);
+    if (!check.valid || !check.release) {
+      await nativeBridge.cancelUpdateNotification().catch(() => {});
+      throw new Error(check.reason || 'This release was withdrawn and cannot be installed.');
+    }
+    return check.release;
+  }
+
+  const fetchImpl = overrides?.fetchFn ?? fetch;
+  const rawCatalogUrl = `https://raw.githubusercontent.com/${repo}/main/releases.json?t=${Date.now()}`;
+  const rawRes = await fetchJsonWithTimeout(rawCatalogUrl, fetchImpl, 6000);
+  if (!rawRes.ok) {
+    throw new Error('Could not verify release availability. Please try again.');
+  }
+  const json = await rawRes.json();
+  const catalog = normalizeReleaseCatalog(json);
+  const check = validateReleaseForDownload(targetVersion, downloadUrl, catalog);
+  if (!check.valid || !check.release) {
+    throw new Error(check.reason || 'This release was withdrawn and cannot be installed.');
+  }
+  return check.release;
+}
+
 export async function downloadAndInstallAppUpdate(
   downloadUrl: string,
-  onProgress?: (progress: UpdateProgressEvent) => void
+  onProgress?: (progress: UpdateProgressEvent) => void,
+  options?: { versionName?: string; expectedSha256?: string; skipRevalidation?: boolean }
 ): Promise<void> {
+  let verifiedSha256 = options?.expectedSha256;
+  if (options?.versionName && !options?.skipRevalidation) {
+    const verified = await revalidateReleaseBeforeDownload(options.versionName, downloadUrl);
+    if (verified.sha256) {
+      verifiedSha256 = verified.sha256;
+    }
+  }
+
   if (!Capacitor.isNativePlatform()) {
     // Initiate direct APK download without opening a dead tab when possible
     const link = document.createElement('a');
@@ -410,7 +482,10 @@ export async function downloadAndInstallAppUpdate(
   }
 
   try {
-    await NativeAppUpdate.downloadAndInstallApk({ url: downloadUrl });
+    await NativeAppUpdate.downloadAndInstallApk({
+      url: downloadUrl,
+      sha256: verifiedSha256,
+    });
   } finally {
     if (listener) {
       await listener.remove().catch(() => {});
@@ -447,12 +522,15 @@ export async function notifyIfUpdateAvailable(
 
     const notif = await NativeAppUpdate.showUpdateNotification({
       version: res.latestVersion,
-      title: `SumNote v${res.latestVersion} Available`,
+      title: res.isCorrectiveUpdate
+        ? `SumNote v${res.latestVersion} Corrective Update`
+        : `SumNote v${res.latestVersion} Available`,
       body:
         res.changelog.length > 0
           ? res.changelog[0]
           : 'A new update is ready. Tap to open SumNote and install.',
       downloadUrl: res.downloadUrl || undefined,
+      sha256: res.latestRelease?.sha256 || undefined,
     });
 
     if (notif?.shown && store) {

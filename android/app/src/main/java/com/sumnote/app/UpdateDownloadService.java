@@ -25,6 +25,7 @@ public class UpdateDownloadService extends Service {
         final String title = intent != null ? intent.getStringExtra(AppUpdatePlugin.EXTRA_TITLE) : "";
         final String body = intent != null ? intent.getStringExtra(AppUpdatePlugin.EXTRA_BODY) : "";
         final String rawUrl = intent != null ? intent.getStringExtra(AppUpdatePlugin.EXTRA_DOWNLOAD_URL) : "";
+        final String rawSha256 = intent != null ? intent.getStringExtra(AppUpdatePlugin.EXTRA_SHA256) : "";
 
         AppUpdatePlugin.ensureUpdateChannel(this);
         Notification initialNotification = buildProgressNotification(version, 0, true);
@@ -42,7 +43,30 @@ public class UpdateDownloadService extends Service {
             try {
                 String downloadUrl = (rawUrl != null && !rawUrl.trim().isEmpty())
                     ? rawUrl.trim()
-                    : AppUpdatePlugin.resolveLatestApkDownloadUrlSync("roopakgowravarapu/calci");
+                    : "";
+                String expectedSha256 = (rawSha256 != null) ? rawSha256.trim() : "";
+
+                if (version != null && !version.trim().isEmpty()) {
+                    String[] verified = AppUpdatePlugin.revalidatePublishedReleaseSync("roopakgowravarapu/calci", version);
+                    if (verified == null) {
+                        AppUpdatePlugin.clearSnoozeAndCancelReminder(getApplicationContext());
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                            stopForeground(STOP_FOREGROUND_REMOVE);
+                        } else {
+                            stopForeground(true);
+                        }
+                        NotificationManagerCompat.from(getApplicationContext())
+                            .cancel(AppUpdatePlugin.UPDATE_NOTIFICATION_ID);
+                        stopSelf(startId);
+                        return;
+                    }
+                    downloadUrl = verified[0];
+                    if (!verified[1].isEmpty()) {
+                        expectedSha256 = verified[1];
+                    }
+                } else if (downloadUrl.isEmpty()) {
+                    downloadUrl = AppUpdatePlugin.resolveLatestApkDownloadUrlSync("roopakgowravarapu/calci");
+                }
 
                 if (downloadUrl == null || downloadUrl.isEmpty()) {
                     throw new Exception("Update download URL not found.");
@@ -54,6 +78,7 @@ public class UpdateDownloadService extends Service {
                 Intent installIntent = AppUpdatePlugin.downloadApkAndBuildInstallIntent(
                     getApplicationContext(),
                     downloadUrl,
+                    expectedSha256,
                     (percent, downloadedBytes, totalBytes) -> {
                         long now = System.currentTimeMillis();
                         if (percent != lastPercent[0] && (percent == 100 || percent - lastPercent[0] >= 5 || now - lastUpdateMs[0] >= 350)) {

@@ -6,7 +6,7 @@ export interface InstalledVersionDescriptor {
   versionCode: number;
 }
 
-const VALID_STATUSES: ReleaseStatus[] = ['published', 'draft', 'development'];
+const VALID_STATUSES: ReleaseStatus[] = ['published', 'draft', 'development', 'withdrawn'];
 
 function parseVersionSegments(version: string): {
   nums: number[];
@@ -77,6 +77,10 @@ export function normalizeReleaseEntry(raw: any): ReleaseMetadataEntry | null {
     typeof raw.assetSizeBytes === 'number' && raw.assetSizeBytes > 0
       ? raw.assetSizeBytes
       : undefined;
+  const sha256 =
+    typeof raw.sha256 === 'string' && raw.sha256.trim().length > 0
+      ? raw.sha256.trim().toLowerCase()
+      : undefined;
 
   return {
     versionName,
@@ -86,6 +90,7 @@ export function normalizeReleaseEntry(raw: any): ReleaseMetadataEntry | null {
     changelog,
     downloadUrl,
     assetSizeBytes,
+    sha256,
   };
 }
 
@@ -120,6 +125,98 @@ export function getLatestPublishedRelease(
   return published.length > 0 ? published[0] : null;
 }
 
+/**
+ * Resolves the authoritative approved stable release from a manifest object or catalog.
+ * If top-level `approvedVersion` / `approvedRelease` is present, prefers that published entry;
+ * otherwise selects the highest published release by versionCode / semver.
+ */
+export function getApprovedStableRelease(
+  rawOrCatalog: unknown
+): ReleaseMetadataEntry | null {
+  const catalog = normalizeReleaseCatalog(rawOrCatalog);
+  const published = getPublishedReleases(catalog);
+  if (published.length === 0) return null;
+
+  if (rawOrCatalog && typeof rawOrCatalog === 'object' && !Array.isArray(rawOrCatalog)) {
+    const obj = rawOrCatalog as Record<string, any>;
+    const approvedVer = String(
+      obj.approvedRelease?.versionName || obj.approvedVersion || ''
+    )
+      .trim()
+      .replace(/^v/i, '');
+    const approvedCode = Number(obj.approvedRelease?.versionCode || obj.approvedVersionCode || 0);
+
+    if (approvedVer || approvedCode > 0) {
+      const matched = published.find((entry) => {
+        if (approvedCode > 0 && entry.versionCode > 0) {
+          return entry.versionCode === approvedCode && (!approvedVer || compareVersions(entry.versionName, approvedVer) === 0);
+        }
+        return approvedVer ? compareVersions(entry.versionName, approvedVer) === 0 : false;
+      });
+      if (matched) return matched;
+    }
+  }
+
+  return published.sort((a, b) => {
+    if (a.versionCode > 0 && b.versionCode > 0 && a.versionCode !== b.versionCode) {
+      return b.versionCode - a.versionCode;
+    }
+    return compareVersions(b.versionName, a.versionName);
+  })[0];
+}
+
+export function isInstalledReleaseWithdrawn(
+  installed: InstalledVersionDescriptor,
+  catalog: ReleaseMetadataEntry[],
+  approvedRelease: ReleaseMetadataEntry | null
+): boolean {
+  const exactMatch = catalog.find(
+    (entry) => compareVersions(entry.versionName, installed.versionName) === 0
+  );
+  if (exactMatch?.status === 'withdrawn') {
+    return true;
+  }
+  if (
+    catalog.length > 0 &&
+    !exactMatch &&
+    approvedRelease &&
+    (compareVersions(installed.versionName, approvedRelease.versionName) !== 0 ||
+      (installed.versionCode > 0 &&
+        approvedRelease.versionCode > 0 &&
+        installed.versionCode !== approvedRelease.versionCode))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function validateReleaseForDownload(
+  targetVersion: string,
+  targetUrl: string | null | undefined,
+  catalog: ReleaseMetadataEntry[]
+): { valid: boolean; reason?: string; release?: ReleaseMetadataEntry } {
+  const cleanTarget = String(targetVersion || '').trim().replace(/^v/i, '');
+  if (!cleanTarget) {
+    return { valid: false, reason: 'Missing target release version.' };
+  }
+  const exact = catalog.find(
+    (entry) => compareVersions(entry.versionName, cleanTarget) === 0
+  );
+  if (!exact) {
+    return { valid: false, reason: `Release v${cleanTarget} was removed from the release manifest.` };
+  }
+  if (exact.status !== 'published') {
+    return { valid: false, reason: `Release v${cleanTarget} is ${exact.status} and cannot be installed.` };
+  }
+  if (!exact.downloadUrl) {
+    return { valid: false, reason: `Release v${cleanTarget} has no approved download URL.` };
+  }
+  if (targetUrl && exact.downloadUrl !== targetUrl) {
+    return { valid: false, reason: 'Download URL does not match the approved release manifest.' };
+  }
+  return { valid: true, release: exact };
+}
+
 export function getBundledReleaseCatalog(): ReleaseMetadataEntry[] {
   return normalizeReleaseCatalog(releasesData);
 }
@@ -138,8 +235,9 @@ export function findReleaseByVersion(
 }
 
 /**
- * Determines whether a release is strictly newer than the installed app.
- * Uses semantic version comparison first, then Android versionCode when versions match.
+ * Determines whether a release can be installed over the currently installed app.
+ * Prefers Android versionCode when both are known (supporting corrective rollbacks with
+ * a higher versionCode even if the restored versionName is lower), then falls back to semver.
  */
 export function isReleaseNewerThanInstalled(
   release: ReleaseMetadataEntry | null,
@@ -149,14 +247,12 @@ export function isReleaseNewerThanInstalled(
     return false;
   }
 
-  const verCmp = compareVersions(release.versionName, installed.versionName);
-  if (verCmp > 0) return true;
-  if (verCmp < 0) return false;
-
   if (installed.versionCode > 0 && release.versionCode > 0) {
     return release.versionCode > installed.versionCode;
   }
-  return false;
+
+  const verCmp = compareVersions(release.versionName, installed.versionName);
+  return verCmp > 0;
 }
 
 const MONTH_NAMES = [

@@ -34,6 +34,7 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -75,6 +76,7 @@ public class AppUpdatePlugin extends Plugin {
     static final String EXTRA_TITLE = "extra_title";
     static final String EXTRA_BODY = "extra_body";
     static final String EXTRA_DOWNLOAD_URL = "extra_download_url";
+    static final String EXTRA_SHA256 = "extra_sha256";
 
     static final long REMINDER_DELAY_MS = 24L * 60L * 60L * 1000L;
 
@@ -174,6 +176,7 @@ public class AppUpdatePlugin extends Plugin {
     @PluginMethod
     public void downloadAndInstallApk(PluginCall call) {
         String downloadUrl = call.getString("url");
+        String expectedSha256 = call.getString("sha256", "");
         if (downloadUrl == null || downloadUrl.trim().isEmpty()) {
             call.reject("Download URL is required.");
             return;
@@ -184,6 +187,7 @@ public class AppUpdatePlugin extends Plugin {
                 Intent installIntent = downloadApkAndBuildInstallIntent(
                     getContext(),
                     downloadUrl,
+                    expectedSha256,
                     (percent, downloadedBytes, totalBytes) -> {
                         JSObject progress = new JSObject();
                         progress.put("progress", percent);
@@ -206,6 +210,7 @@ public class AppUpdatePlugin extends Plugin {
     static Intent downloadApkAndBuildInstallIntent(
         Context context,
         String downloadUrl,
+        String expectedSha256,
         DownloadProgressListener listener
     ) throws Exception {
         if (!IS_DOWNLOADING.compareAndSet(false, true)) {
@@ -227,6 +232,8 @@ public class AppUpdatePlugin extends Plugin {
                 connection.setInstanceFollowRedirects(true);
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(30000);
+                connection.setUseCaches(false);
+                connection.setRequestProperty("Cache-Control", "no-cache");
                 connection.setRequestProperty("User-Agent", "SumNote-Android-Updater");
                 connection.connect();
 
@@ -259,6 +266,9 @@ public class AppUpdatePlugin extends Plugin {
             long totalBytes = connection.getContentLengthLong();
             long downloadedBytes = 0;
             int lastReportedPercent = -1;
+            MessageDigest sha256Digest = (expectedSha256 != null && !expectedSha256.trim().isEmpty())
+                ? MessageDigest.getInstance("SHA-256")
+                : null;
 
             try (InputStream input = new BufferedInputStream(connection.getInputStream());
                  FileOutputStream output = new FileOutputStream(apkFile)) {
@@ -266,6 +276,9 @@ public class AppUpdatePlugin extends Plugin {
                 int bytesRead;
                 while ((bytesRead = input.read(buffer)) != -1) {
                     output.write(buffer, 0, bytesRead);
+                    if (sha256Digest != null) {
+                        sha256Digest.update(buffer, 0, bytesRead);
+                    }
                     downloadedBytes += bytesRead;
 
                     if (totalBytes > 0 && listener != null) {
@@ -281,6 +294,18 @@ public class AppUpdatePlugin extends Plugin {
 
             if (!apkFile.exists() || apkFile.length() == 0) {
                 throw new Exception("Downloaded APK file is empty.");
+            }
+
+            if (sha256Digest != null) {
+                byte[] hash = sha256Digest.digest();
+                StringBuilder hex = new StringBuilder();
+                for (byte b : hash) {
+                    hex.append(String.format("%02x", b));
+                }
+                if (!hex.toString().equalsIgnoreCase(expectedSha256.trim())) {
+                    apkFile.delete();
+                    throw new Exception("Downloaded APK failed integrity checksum verification.");
+                }
             }
 
             Uri apkUri = FileProvider.getUriForFile(
@@ -332,6 +357,83 @@ public class AppUpdatePlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("granted", getPermissionState("notifications") == PermissionState.GRANTED);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void cancelUpdateNotification(PluginCall call) {
+        try {
+            Context context = getContext();
+            clearSnoozeAndCancelReminder(context);
+            NotificationManagerCompat.from(context).cancel(UPDATE_NOTIFICATION_ID);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Failed to cancel notification: " + e.getMessage(), e);
+        }
+    }
+
+    static String[] revalidatePublishedReleaseSync(String repo, String targetVersion) {
+        if (targetVersion == null || targetVersion.trim().isEmpty()) {
+            return null;
+        }
+        String cleanTarget = targetVersion.trim().replaceFirst("^[vV]", "");
+        try {
+            String atom = readUrlStatic("https://github.com/" + repo + "/commits/main.atom?t=" + System.currentTimeMillis());
+            String sha = extractCommitShaFromAtom(atom);
+            String jsonUrl = sha != null
+                ? "https://raw.githubusercontent.com/" + repo + "/" + sha + "/releases.json"
+                : "https://raw.githubusercontent.com/" + repo + "/main/releases.json?t=" + System.currentTimeMillis();
+            String jsonBody = readUrlStatic(jsonUrl);
+            JSONObject root = new JSONObject(jsonBody);
+            JSONArray releases = root.optJSONArray("releases");
+            if (releases == null) return null;
+
+            for (int i = 0; i < releases.length(); i++) {
+                JSONObject entry = releases.optJSONObject(i);
+                if (entry == null) continue;
+                String ver = entry.optString("versionName", "").trim().replaceFirst("^[vV]", "");
+                if (compareSemver(ver, cleanTarget) == 0) {
+                    if (!"published".equalsIgnoreCase(entry.optString("status", ""))) {
+                        return null;
+                    }
+                    String dlUrl = entry.optString("downloadUrl", "").trim();
+                    String sha256 = entry.optString("sha256", "").trim();
+                    if (dlUrl.isEmpty()) return null;
+                    return new String[] { dlUrl, sha256 };
+                }
+            }
+            return null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String readUrlStatic(String urlStr) throws Exception {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlStr);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setUseCaches(false);
+            conn.setRequestProperty("User-Agent", "SumNote-Android");
+            conn.setRequestProperty("Cache-Control", "no-cache");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw new Exception("HTTP " + code);
+            }
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    sb.append(line).append('\n');
+                }
+            }
+            return sb.toString();
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     @PluginMethod

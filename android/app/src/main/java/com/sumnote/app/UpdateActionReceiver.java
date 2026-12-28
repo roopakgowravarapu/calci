@@ -59,36 +59,49 @@ public class UpdateActionReceiver extends BroadcastReceiver {
         }
 
         if (AppUpdatePlugin.ACTION_REMIND_UPDATE.equals(action)) {
-            AppUpdatePlugin.reconcileSnoozeIfUpdated(context);
+            final PendingResult pendingResult = goAsync();
+            new Thread(() -> {
+                try {
+                    AppUpdatePlugin.reconcileSnoozeIfUpdated(context);
 
-            SharedPreferences prefs = context.getSharedPreferences(AppUpdatePlugin.PREFS_NAME, Context.MODE_PRIVATE);
-            String snoozedVersion = prefs.getString(AppUpdatePlugin.KEY_SNOOZED_VERSION, "");
-            if (snoozedVersion == null || snoozedVersion.isEmpty()) {
-                return;
-            }
+                    SharedPreferences prefs = context.getSharedPreferences(AppUpdatePlugin.PREFS_NAME, Context.MODE_PRIVATE);
+                    String snoozedVersion = prefs.getString(AppUpdatePlugin.KEY_SNOOZED_VERSION, "");
+                    if (snoozedVersion == null || snoozedVersion.isEmpty()) {
+                        return;
+                    }
 
-            String installedVersion = getInstalledVersionName(context);
-            if (AppUpdatePlugin.compareSemver(installedVersion, snoozedVersion) >= 0) {
-                AppUpdatePlugin.clearSnoozeAndCancelReminder(context);
-                return;
-            }
+                    String installedVersion = getInstalledVersionName(context);
+                    if (AppUpdatePlugin.compareSemver(installedVersion, snoozedVersion) >= 0) {
+                        AppUpdatePlugin.clearSnoozeAndCancelReminder(context);
+                        return;
+                    }
 
-            String savedTitle = prefs.getString(AppUpdatePlugin.KEY_SNOOZED_TITLE, "SumNote v" + snoozedVersion + " Available");
-            String savedBody = prefs.getString(
-                AppUpdatePlugin.KEY_SNOOZED_BODY,
-                "Version v" + snoozedVersion + " is ready to install."
-            );
-            String savedUrl = prefs.getString(AppUpdatePlugin.KEY_SNOOZED_URL, "");
+                    String[] verified = AppUpdatePlugin.revalidatePublishedReleaseSync("roopakgowravarapu/calci", snoozedVersion);
+                    if (verified == null) {
+                        AppUpdatePlugin.clearSnoozeAndCancelReminder(context);
+                        NotificationManagerCompat.from(context).cancel(AppUpdatePlugin.UPDATE_NOTIFICATION_ID);
+                        return;
+                    }
 
-            AppUpdatePlugin.clearSnoozeAndCancelReminder(context);
-            AppUpdatePlugin.postUpdateNotification(
-                context,
-                snoozedVersion,
-                savedTitle,
-                savedBody,
-                savedUrl,
-                true
-            );
+                    String savedTitle = prefs.getString(AppUpdatePlugin.KEY_SNOOZED_TITLE, "SumNote v" + snoozedVersion + " Available");
+                    String savedBody = prefs.getString(
+                        AppUpdatePlugin.KEY_SNOOZED_BODY,
+                        "Version v" + snoozedVersion + " is ready to install."
+                    );
+
+                    AppUpdatePlugin.clearSnoozeAndCancelReminder(context);
+                    AppUpdatePlugin.postUpdateNotification(
+                        context,
+                        snoozedVersion,
+                        savedTitle,
+                        savedBody,
+                        verified[0],
+                        true
+                    );
+                } finally {
+                    pendingResult.finish();
+                }
+            }).start();
         }
     }
 

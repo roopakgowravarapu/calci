@@ -60,7 +60,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 id="update-modal-title"
                 className="text-sm font-bold text-navy dark:text-white leading-tight"
               >
-                New Update Available
+                {result.isCorrectiveUpdate ? 'Corrective Update Available' : 'New Update Available'}
               </h2>
               <p className="text-[11px] text-gray-500 dark:text-gray-400 font-mono truncate mt-0.5">
                 v{result.currentVersion} → v{result.latestVersion}

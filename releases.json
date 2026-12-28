@@ -1,5 +1,19 @@
 {
+  "approvedVersion": "1.4.13",
+  "approvedVersionCode": 27,
   "releases": [
+    {
+      "versionName": "1.4.13",
+      "versionCode": 27,
+      "releaseDate": "2026-12-28",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.4.13/SumNote-v1.4.13.apk",
+      "changelog": [
+        "Restored the original Cash Summary WhatsApp text sharing spacing and separator layout.",
+        "Added release revalidation, checksum verification, and withdrawn-release rollback detection.",
+        "Preserved the monochrome SumNote notification icon and Update Now / Later actions."
+      ]
+    },
     {
       "versionName": "1.4.12",
       "versionCode": 26,
