@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "versionName": "1.4.10",
+      "versionCode": 24,
+      "releaseDate": "2026-12-28",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.4.10/SumNote-v1.4.10.apk",
+      "changelog": [
+        "Improved Cash Summary text sharing with centered heading, thin separators, and right-aligned amounts.",
+        "Sorted shared cash denominations in descending order with clean WhatsApp monospace alignment.",
+        "Applied the updated formatting consistently across both Copy Text and Share as Text."
+      ]
+    },
+    {
       "versionName": "1.4.9",
       "versionCode": 23,
       "releaseDate": "2026-12-26",

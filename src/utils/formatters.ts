@@ -115,17 +115,18 @@ export function formatDateLabel(date: Date = new Date()): string {
 
 /**
  * Generates exact CASH SUMMARY text format with independent Date/Time & Note controls:
- * 
- * CASH SUMMARY
- * [Date: 08 Nov 2026 at 12:03 pm]
- * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- * ₹2,000 × 3 = ₹6,000
- * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- * [Note: November collection]
- * [━━━━━━━━━━━━━━━━━━━━━━━━━━━━]
- * Total Notes: 3
- * GRAND TOTAL: ₹6,000
- * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ *
+ *         *CASH SUMMARY*
+ *
+ * ────────────────────────
+ * ```
+ * ₹2,000  ×  3  =  ₹6,000
+ * ₹10     ×  2  =     ₹20
+ * ```
+ * ────────────────────────
+ * Total Notes: 5
+ *
+ * *GRAND TOTAL: ₹6,020*
  */
 export function generateTextSummary(
   items: { denomination: number; quantity: number; amount: number }[],
@@ -136,10 +137,28 @@ export function generateTextSummary(
   noteText?: string | null,
   date: Date = new Date()
 ): string {
-  const separator = '━━━━━━━━━━━━━━━━━━━━';
-  const filtered = items.filter((i) => i.quantity > 0);
+  const filtered = items
+    .filter((i) => i.quantity > 0)
+    .sort((a, b) => b.denomination - a.denomination);
 
-  const lines: string[] = ['*CASH SUMMARY*', ''];
+  const formattedRows = filtered.map((i) => ({
+    denomStr: formatCurrency(i.denomination),
+    qtyStr: formatNumberOnly(i.quantity),
+    amountStr: formatCurrency(i.amount),
+  }));
+
+  const maxDenomLen = formattedRows.length > 0 ? Math.max(...formattedRows.map((r) => r.denomStr.length)) : 0;
+  const maxQtyLen = formattedRows.length > 0 ? Math.max(...formattedRows.map((r) => r.qtyStr.length)) : 0;
+  const maxAmountLen = formattedRows.length > 0 ? Math.max(...formattedRows.map((r) => r.amountStr.length)) : 0;
+
+  const rowWidth = formattedRows.length > 0 ? maxDenomLen + 5 + maxQtyLen + 5 + maxAmountLen : 24;
+  const separatorLen = Math.max(24, rowWidth);
+  const separator = '─'.repeat(separatorLen);
+
+  const heading = 'CASH SUMMARY';
+  const headingSpaces = ' '.repeat(Math.max(4, Math.round((separatorLen - heading.length) * 0.7)));
+
+  const lines: string[] = [`${headingSpaces}*${heading}*`, ''];
 
   if (includeDateTime) {
     lines.push(`Date: ${formatSummaryDateTime(date)}`);
@@ -147,46 +166,30 @@ export function generateTextSummary(
   }
 
   lines.push(separator);
-  lines.push('');
 
   if (filtered.length === 0) {
     lines.push('No cash entered.');
   } else {
-    // Fixed-width column alignment inside monospace block for WhatsApp & messaging apps
-    const formattedRows = filtered.map((i) => ({
-      denomStr: `₹${formatNumberOnly(i.denomination)}`,
-      qtyStr: formatNumberOnly(i.quantity),
-      amountStr: `₹${formatNumberOnly(i.amount)}`,
-    }));
-
-    const maxDenomLen = Math.max(...formattedRows.map((r) => r.denomStr.length));
-    const maxQtyLen = Math.max(...formattedRows.map((r) => r.qtyStr.length));
-
     lines.push('```');
     formattedRows.forEach((r) => {
       const paddedDenom = r.denomStr.padEnd(maxDenomLen, ' ');
       const paddedQty = r.qtyStr.padEnd(maxQtyLen, ' ');
-      lines.push(`${paddedDenom}  ×  ${paddedQty}  =  ${r.amountStr}`);
+      const paddedAmount = r.amountStr.padStart(maxAmountLen, ' ');
+      lines.push(`${paddedDenom}  ×  ${paddedQty}  =  ${paddedAmount}`);
     });
     lines.push('```');
   }
 
-  lines.push('');
   lines.push(separator);
 
   if (includeNote && noteText && noteText.trim().length > 0) {
-    lines.push('');
     lines.push(`Note: ${noteText.trim()}`);
-    lines.push('');
     lines.push(separator);
   }
 
-  lines.push('');
   lines.push(`Total Notes: ${formatNumberOnly(totalNotes)}`);
   lines.push('');
-  lines.push(`*GRAND TOTAL: ₹${formatNumberOnly(grandTotal)}*`);
-  lines.push('');
-  lines.push(separator);
+  lines.push(`*GRAND TOTAL: ${formatCurrency(grandTotal)}*`);
 
   return lines.join('\n');
 }
