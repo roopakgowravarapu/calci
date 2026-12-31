@@ -1,7 +1,19 @@
 {
-  "approvedVersion": "1.4.14",
-  "approvedVersionCode": 28,
+  "approvedVersion": "1.5.0",
+  "approvedVersionCode": 29,
   "releases": [
+    {
+      "versionName": "1.5.0",
+      "versionCode": 29,
+      "releaseDate": "2026-12-31",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.5.0/SumNote-v1.5.0.apk",
+      "changelog": [
+        "Added a one-time full-screen Happy New Year 2027 celebration activating at 12:00 AM IST on January 1, 2027.",
+        "Added realistic fireworks and a clean New Year greeting on the main screen for January 1, 2027.",
+        "Includes mobile-safe WhatsApp Cash Summary text alignment and reliable update revalidation."
+      ]
+    },
     {
       "versionName": "1.4.14",
       "versionCode": 28,

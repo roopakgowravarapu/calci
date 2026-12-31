@@ -19,7 +19,16 @@ import { ShareAppModal } from './components/ShareAppModal';
 import { UpdateModal } from './components/UpdateModal';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { AnnouncementModal } from './components/AnnouncementModal';
+import { NewYearCelebration } from './components/NewYearCelebration';
 import { Toast, ToastMessage } from './components/Toast';
+import {
+  getCelebrationWindow,
+  hasSeenNewYearCelebration,
+  IS_NY_DEBUG_BUILD,
+  isWithinCelebrationWindow,
+  markNewYearCelebrationSeen,
+  resetDebugNewYearCelebration,
+} from './utils/newYearCelebration';
 import {
   checkForAppUpdate,
   consumePendingNotificationOpen,
@@ -99,6 +108,13 @@ export const App: React.FC = () => {
   const [isDownloadingUpdate, setIsDownloadingUpdate] = useState<boolean>(false);
   const [downloadProgress, setDownloadProgress] = useState<number>(0);
   const [updateError, setUpdateError] = useState<string | null>(null);
+
+  // New Year 2027 Celebration State (IST-locked, isolated from existing data)
+  const [nyWindowActive, setNyWindowActive] = useState<boolean>(() => isWithinCelebrationWindow());
+  const [nyCelebrationSeen, setNyCelebrationSeen] = useState<boolean>(() => hasSeenNewYearCelebration());
+  const [showNyCelebration, setShowNyCelebration] = useState<boolean>(
+    () => isWithinCelebrationWindow() && !hasSeenNewYearCelebration()
+  );
 
   const dismissedUpdateVersionRef = useRef<string | null>(null);
   const lastUpdateCheckAtRef = useRef<number | null>(null);
@@ -350,12 +366,80 @@ export const App: React.FC = () => {
     storage.setSettings(settings);
   }, [settings]);
 
+  // Evaluate IST New Year 2027 activation window on mount, resume, and exact boundary timestamps
+  const evaluateNewYearWindow = useCallback(() => {
+    const nowMs = Date.now();
+    const active = isWithinCelebrationWindow(nowMs);
+    const seen = hasSeenNewYearCelebration();
+    setNyWindowActive(active);
+    setNyCelebrationSeen(seen);
+    setShowNyCelebration(active && !seen);
+  }, []);
+
+  useEffect(() => {
+    evaluateNewYearWindow();
+
+    const nowMs = Date.now();
+    const { startMs, endMs } = getCelebrationWindow();
+    const MAX_TIMEOUT_MS = 2147483647;
+    let boundaryTimer: number | null = null;
+
+    if (nowMs < startMs) {
+      const delay = Math.min(Math.max(0, startMs - nowMs), MAX_TIMEOUT_MS);
+      boundaryTimer = window.setTimeout(evaluateNewYearWindow, delay + 50);
+    } else if (nowMs < endMs) {
+      const delay = Math.min(Math.max(0, endMs - nowMs), MAX_TIMEOUT_MS);
+      boundaryTimer = window.setTimeout(evaluateNewYearWindow, delay + 50);
+    }
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        evaluateNewYearWindow();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    let stateListener: Promise<{ remove: () => Promise<void> }> | null = null;
+    if (Capacitor.isNativePlatform()) {
+      stateListener = CapApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) {
+          evaluateNewYearWindow();
+        }
+      });
+    }
+
+    return () => {
+      if (boundaryTimer !== null) {
+        window.clearTimeout(boundaryTimer);
+      }
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (stateListener) {
+        stateListener.then((sub) => sub.remove()).catch(() => {});
+      }
+    };
+  }, [evaluateNewYearWindow, nyWindowActive, nyCelebrationSeen]);
+
+  const handleCompleteNewYearCelebration = useCallback(() => {
+    markNewYearCelebrationSeen();
+    setNyCelebrationSeen(true);
+    setShowNyCelebration(false);
+  }, []);
+
+  const handleResetNewYearDebug = useCallback(() => {
+    if (!IS_NY_DEBUG_BUILD) return;
+    resetDebugNewYearCelebration();
+    evaluateNewYearWindow();
+    showToast('info', 'Debug New Year test state reset');
+  }, [evaluateNewYearWindow, showToast]);
+
   // Android Hardware Back Button Listener
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
 
     const backListener = CapApp.addListener('backButton', () => {
-      if (activeAnnouncement) {
+      if (showNyCelebration) {
+        return;
+      } else if (activeAnnouncement) {
         if (activeAnnouncement.allowDismiss) {
           handleDismissAnnouncement();
         }
@@ -386,6 +470,7 @@ export const App: React.FC = () => {
       backListener.then((sub) => sub.remove()).catch(() => {});
     };
   }, [
+    showNyCelebration,
     activeAnnouncement,
     handleDismissAnnouncement,
     isUpdatePopupOpen,
@@ -581,6 +666,13 @@ export const App: React.FC = () => {
 
       {/* Main Tab Views */}
       <main className="w-full flex-1">
+        {activeTab === 'cash' && nyWindowActive && nyCelebrationSeen && !showNyCelebration && (
+          <div className="w-full max-w-md mx-auto px-3 pt-2">
+            <div className="flex items-center justify-center py-1.5 px-3 rounded border border-[#F2B544]/35 bg-[#172033] text-[#F5D061] text-xs font-medium tracking-wide">
+              Happy New Year 2027
+            </div>
+          </div>
+        )}
         {activeTab === 'cash' && (
           <CashCalculator
             denominations={denominations}
@@ -623,6 +715,7 @@ export const App: React.FC = () => {
             isCheckingUpdate={isCheckingUpdate}
             onCheckForUpdates={() => runUpdateCheck({ manual: true })}
             onOpenWhatsNew={() => setIsWhatsNewOpen(true)}
+            onResetNewYearDebug={IS_NY_DEBUG_BUILD ? handleResetNewYearDebug : undefined}
           />
         )}
       </main>
@@ -706,6 +799,11 @@ export const App: React.FC = () => {
         announcement={activeAnnouncement}
         onDismiss={handleDismissAnnouncement}
       />
+
+      {/* Full-Screen Cinematic New Year 2027 Celebration */}
+      {showNyCelebration && (
+        <NewYearCelebration onComplete={handleCompleteNewYearCelebration} />
+      )}
     </div>
   );
 };

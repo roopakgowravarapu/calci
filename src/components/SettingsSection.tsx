@@ -14,6 +14,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { AppSettings } from '../types';
+import { IS_NY_DEBUG_BUILD } from '../utils/newYearCelebration';
 
 interface SettingsSectionProps {
   settings: AppSettings;
@@ -25,6 +26,7 @@ interface SettingsSectionProps {
   isCheckingUpdate: boolean;
   onCheckForUpdates: () => void;
   onOpenWhatsNew: () => void;
+  onResetNewYearDebug?: () => void;
 }
 
 export const SettingsSection: React.FC<SettingsSectionProps> = ({
@@ -37,6 +39,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   isCheckingUpdate,
   onCheckForUpdates,
   onOpenWhatsNew,
+  onResetNewYearDebug,
 }) => {
   const [showDeveloperEmail, setShowDeveloperEmail] = useState(false);
   return (
@@ -348,6 +351,24 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
           )}
         </div>
       </div>
+
+      {IS_NY_DEBUG_BUILD && onResetNewYearDebug && (
+        <div className="bg-amber-50 dark:bg-navy rounded-lg border border-amber-300 dark:border-amber-700/60 p-3 flex items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold text-navy dark:text-white">Debug NY 2027 Test</p>
+            <p className="text-[10px] text-gray-600 dark:text-gray-400">
+              Active at 5:15 PM IST (debug APK only)
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onResetNewYearDebug}
+            className="px-2.5 py-1.5 rounded bg-navy text-white text-[11px] font-semibold"
+          >
+            Reset Test
+          </button>
+        </div>
+      )}
     </div>
   );
 };
