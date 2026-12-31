@@ -1,7 +1,18 @@
 {
-  "approvedVersion": "1.4.13",
-  "approvedVersionCode": 27,
+  "approvedVersion": "1.4.14",
+  "approvedVersionCode": 28,
   "releases": [
+    {
+      "versionName": "1.4.14",
+      "versionCode": 28,
+      "releaseDate": "2026-12-31",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.4.14/SumNote-v1.4.14.apk",
+      "changelog": [
+        "Optimized WhatsApp Cash Summary separator width and adaptive row spacing to prevent line wrapping across small and scaled phone screens.",
+        "Preserved exact vertical alignment of denominations, quantities, and right-aligned amounts for Lakhs and Crores totals."
+      ]
+    },
     {
       "versionName": "1.4.13",
       "versionCode": 27,

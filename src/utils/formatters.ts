@@ -151,8 +151,23 @@ export function generateTextSummary(
   const maxQtyLen = formattedRows.length > 0 ? Math.max(...formattedRows.map((r) => r.qtyStr.length)) : 0;
   const maxAmountLen = formattedRows.length > 0 ? Math.max(...formattedRows.map((r) => r.amountStr.length)) : 0;
 
-  const rowWidth = formattedRows.length > 0 ? maxDenomLen + 5 + maxQtyLen + 5 + maxAmountLen : 24;
-  const separatorLen = Math.max(24, rowWidth);
+  // Adapt column spacing so rows stay aligned on one line on small screens & large font scaling
+  const contentLen = maxDenomLen + maxQtyLen + maxAmountLen;
+  let mulSep = '  ×  ';
+  let eqSep = '  =  ';
+  if (contentLen + 10 > 24 && contentLen + 6 <= 27) {
+    mulSep = ' × ';
+    eqSep = ' = ';
+  } else if (contentLen + 10 > 24) {
+    mulSep = '×';
+    eqSep = '=';
+  }
+
+  const rowWidth = formattedRows.length > 0
+    ? contentLen + mulSep.length + eqSep.length
+    : 20;
+  // Cap thin separator at 22 chars so it never wraps onto a second line on 320dp–360dp / scaled fonts
+  const separatorLen = Math.min(22, Math.max(18, rowWidth));
   const separator = '─'.repeat(separatorLen);
 
   const heading = 'CASH SUMMARY';
@@ -175,7 +190,7 @@ export function generateTextSummary(
       const paddedDenom = r.denomStr.padEnd(maxDenomLen, ' ');
       const paddedQty = r.qtyStr.padEnd(maxQtyLen, ' ');
       const paddedAmount = r.amountStr.padStart(maxAmountLen, ' ');
-      lines.push(`${paddedDenom}  ×  ${paddedQty}  =  ${paddedAmount}`);
+      lines.push(`${paddedDenom}${mulSep}${paddedQty}${eqSep}${paddedAmount}`);
     });
     lines.push('```');
   }
