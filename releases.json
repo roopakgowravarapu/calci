@@ -1,7 +1,18 @@
 {
-  "approvedVersion": "1.5.0",
-  "approvedVersionCode": 29,
+  "approvedVersion": "1.5.1",
+  "approvedVersionCode": 30,
   "releases": [
+    {
+      "versionName": "1.5.1",
+      "versionCode": 30,
+      "releaseDate": "2026-12-31",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.5.1/SumNote-v1.5.1.apk",
+      "changelog": [
+        "Added a live New Year 2027 countdown timer in Settings showing the remaining time to midnight IST.",
+        "Added a Schedule button in Settings to verify the New Year celebration trigger at any chosen time."
+      ]
+    },
     {
       "versionName": "1.5.0",
       "versionCode": 29,

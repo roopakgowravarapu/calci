@@ -22,12 +22,12 @@ import { AnnouncementModal } from './components/AnnouncementModal';
 import { NewYearCelebration } from './components/NewYearCelebration';
 import { Toast, ToastMessage } from './components/Toast';
 import {
+  clearCustomScheduleMs,
   getCelebrationWindow,
   hasSeenNewYearCelebration,
-  IS_NY_DEBUG_BUILD,
   isWithinCelebrationWindow,
   markNewYearCelebrationSeen,
-  resetDebugNewYearCelebration,
+  setCustomScheduleMs,
 } from './utils/newYearCelebration';
 import {
   checkForAppUpdate,
@@ -115,6 +115,7 @@ export const App: React.FC = () => {
   const [showNyCelebration, setShowNyCelebration] = useState<boolean>(
     () => isWithinCelebrationWindow() && !hasSeenNewYearCelebration()
   );
+  const [nyScheduleVersion, setNyScheduleVersion] = useState<number>(0);
 
   const dismissedUpdateVersionRef = useRef<string | null>(null);
   const lastUpdateCheckAtRef = useRef<number | null>(null);
@@ -417,7 +418,7 @@ export const App: React.FC = () => {
         stateListener.then((sub) => sub.remove()).catch(() => {});
       }
     };
-  }, [evaluateNewYearWindow, nyWindowActive, nyCelebrationSeen]);
+  }, [evaluateNewYearWindow, nyWindowActive, nyCelebrationSeen, nyScheduleVersion]);
 
   const handleCompleteNewYearCelebration = useCallback(() => {
     markNewYearCelebrationSeen();
@@ -425,11 +426,26 @@ export const App: React.FC = () => {
     setShowNyCelebration(false);
   }, []);
 
-  const handleResetNewYearDebug = useCallback(() => {
-    if (!IS_NY_DEBUG_BUILD) return;
-    resetDebugNewYearCelebration();
+  const handleScheduleNewYearTest = useCallback(
+    (targetMs: number) => {
+      setCustomScheduleMs(targetMs);
+      setNyScheduleVersion((v) => v + 1);
+      evaluateNewYearWindow();
+      const targetStr = new Date(targetMs).toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
+      showToast('success', `Celebration scheduled for ${targetStr}`);
+    },
+    [evaluateNewYearWindow, showToast]
+  );
+
+  const handleClearNewYearSchedule = useCallback(() => {
+    clearCustomScheduleMs();
+    setNyScheduleVersion((v) => v + 1);
     evaluateNewYearWindow();
-    showToast('info', 'Debug New Year test state reset');
+    showToast('info', 'Reset to Jan 1, 2027 12:00 AM IST');
   }, [evaluateNewYearWindow, showToast]);
 
   // Android Hardware Back Button Listener
@@ -715,7 +731,8 @@ export const App: React.FC = () => {
             isCheckingUpdate={isCheckingUpdate}
             onCheckForUpdates={() => runUpdateCheck({ manual: true })}
             onOpenWhatsNew={() => setIsWhatsNewOpen(true)}
-            onResetNewYearDebug={IS_NY_DEBUG_BUILD ? handleResetNewYearDebug : undefined}
+            onScheduleNewYearTest={handleScheduleNewYearTest}
+            onClearNewYearSchedule={handleClearNewYearSchedule}
           />
         )}
       </main>
