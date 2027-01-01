@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Moon,
   Sun,
@@ -12,35 +12,8 @@ import {
   Mail,
   FileText,
   ChevronRight,
-  Clock,
 } from 'lucide-react';
 import { AppSettings } from '../types';
-
-function formatIstNow(nowMs: number): { dateStr: string; timeStr: string } {
-  const dateObj = new Date(nowMs);
-  try {
-    const dateStr = new Intl.DateTimeFormat('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      weekday: 'short',
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    }).format(dateObj);
-    const timeStr = new Intl.DateTimeFormat('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: true,
-    }).format(dateObj);
-    return { dateStr, timeStr };
-  } catch {
-    return {
-      dateStr: dateObj.toLocaleDateString('en-IN'),
-      timeStr: dateObj.toLocaleTimeString('en-IN'),
-    };
-  }
-}
 
 interface SettingsSectionProps {
   settings: AppSettings;
@@ -66,36 +39,8 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   onOpenWhatsNew,
 }) => {
   const [showDeveloperEmail, setShowDeveloperEmail] = useState(false);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const ist = formatIstNow(nowMs);
-
   return (
     <div className="max-w-md mx-auto w-full px-3 sm:px-4 pt-3 pb-24 space-y-3.5 min-h-[calc(100vh-3.5rem-3.5rem)]">
-      {/* Dedicated IST Date & Time */}
-      <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light p-3.5 shadow-2xs flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded bg-navy/5 dark:bg-white/10 text-teal flex items-center justify-center shrink-0">
-            <Clock className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-              Indian Standard Time
-            </p>
-            <p className="text-xs font-semibold text-navy dark:text-white truncate">
-              {ist.dateStr}
-            </p>
-          </div>
-        </div>
-        <span className="font-mono text-xs font-bold text-teal shrink-0">
-          {ist.timeStr} IST
-        </span>
-      </div>
       {/* Share SumNote App Card */}
       <div className="bg-gradient-to-r from-navy to-navy-light rounded-lg p-3.5 sm:p-4 text-white shadow-md border border-navy-light">
         <div className="flex items-center justify-between mb-2">

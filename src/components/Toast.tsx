@@ -47,7 +47,7 @@ const ToastItem: React.FC<{ toast: ToastMessage; onDismiss: (id: string) => void
 
   return (
     <div
-      className={`pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded shadow-md text-[11px] font-medium tracking-wide transition-all duration-200 animate-in fade-in slide-in-from-top-2 ${bgStyles}`}
+      className={`pointer-events-auto flex items-center gap-1.5 px-2.5 py-1 rounded shadow-md text-[11px] font-medium tracking-wide transition-all duration-200 animate-in fade-in slide-in-from-top-2 ${bgStyles}`}
       role="status"
     >
       {icons}

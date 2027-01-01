@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Edit3, Check, RotateCcw, Share2, Plus } from 'lucide-react';
 import { ActiveTab } from '../types';
 
@@ -12,6 +12,29 @@ interface HeaderProps {
   hasQuantities: boolean;
 }
 
+function formatCompactIst(nowMs: number): { dateStr: string; timeStr: string } {
+  const dateObj = new Date(nowMs);
+  try {
+    const dateStr = new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+    }).format(dateObj);
+    const timeStr = new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }).format(dateObj);
+    return { dateStr, timeStr };
+  } catch {
+    return {
+      dateStr: dateObj.toLocaleDateString('en-IN'),
+      timeStr: dateObj.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+    };
+  }
+}
+
 export const Header: React.FC<HeaderProps> = ({
   activeTab,
   isEditMode,
@@ -21,6 +44,15 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenShare,
   hasQuantities,
 }) => {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const ist = formatCompactIst(nowMs);
+
   const getTabTitle = () => {
     switch (activeTab) {
       case 'cash':
@@ -35,18 +67,23 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-30 bg-warmWhite/95 dark:bg-navy-dark/95 backdrop-blur-md border-b border-lightGray dark:border-navy-light pt-[max(0.5rem,env(safe-area-inset-top))] px-4 py-3">
-      <div className="max-w-md mx-auto flex items-center justify-between">
-        {/* Left: Brand / Title */}
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded bg-navy dark:bg-teal flex items-center justify-center text-white font-bold text-base shadow-sm">
+    <header className="sticky top-0 z-30 bg-warmWhite/95 dark:bg-navy-dark/95 backdrop-blur-md border-b border-lightGray dark:border-navy-light pt-[max(0.5rem,env(safe-area-inset-top))] px-3 sm:px-4 py-3">
+      <div className="max-w-md mx-auto flex items-center justify-between gap-2">
+        {/* Left: Brand / Title + Inline IST Date & Time */}
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-8 h-8 rounded bg-navy dark:bg-teal flex items-center justify-center text-white font-bold text-base shadow-sm shrink-0">
             ₹
           </div>
-          <div>
-            <h1 className="text-base font-bold text-navy dark:text-white tracking-tight leading-none">
-              {getTabTitle()}
-            </h1>
-            <p className="text-[10px] uppercase font-medium text-teal dark:text-teal-light tracking-wider mt-0.5">
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-1.5 flex-wrap">
+              <h1 className="text-base font-bold text-navy dark:text-white tracking-tight leading-none">
+                {getTabTitle()}
+              </h1>
+              <span className="text-[10px] font-mono font-medium text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                {ist.dateStr}, {ist.timeStr} IST
+              </span>
+            </div>
+            <p className="text-[10px] uppercase font-medium text-teal dark:text-teal-light tracking-wider mt-0.5 truncate">
               {activeTab === 'cash' ? 'Denomination Counter' : 'Financial Utility'}
             </p>
           </div>
@@ -54,7 +91,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right: Actions */}
         {activeTab === 'cash' && (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {isEditMode ? (
               <>
                 <button
