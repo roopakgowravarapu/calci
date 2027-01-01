@@ -1,7 +1,18 @@
 {
-  "approvedVersion": "1.5.2",
-  "approvedVersionCode": 31,
+  "approvedVersion": "1.5.3",
+  "approvedVersionCode": 32,
   "releases": [
+    {
+      "versionName": "1.5.3",
+      "versionCode": 32,
+      "releaseDate": "2027-01-01",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.5.3/SumNote-v1.5.3.apk",
+      "changelog": [
+        "Made the New Year 2027 celebration true edge-to-edge full screen, hiding the status bar and Android navigation bar.",
+        "Restored the Schedule control inside the New Year 2027 Timer card in Settings so you can schedule and preview the celebration."
+      ]
+    },
     {
       "versionName": "1.5.2",
       "versionCode": 31,

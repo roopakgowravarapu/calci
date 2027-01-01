@@ -31,6 +31,8 @@ interface SettingsSectionProps {
   isCheckingUpdate: boolean;
   onCheckForUpdates: () => void;
   onOpenWhatsNew: () => void;
+  onScheduleNewYearTest?: (targetMs: number) => void;
+  onClearNewYearSchedule?: () => void;
 }
 
 export const SettingsSection: React.FC<SettingsSectionProps> = ({
@@ -43,9 +45,15 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   isCheckingUpdate,
   onCheckForUpdates,
   onOpenWhatsNew,
+  onScheduleNewYearTest,
+  onClearNewYearSchedule,
 }) => {
   const [showDeveloperEmail, setShowDeveloperEmail] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [scheduleTimeInput, setScheduleTimeInput] = useState<string>(() => {
+    const d = new Date(Date.now() + 2 * 60 * 1000);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  });
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -53,9 +61,23 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   }, []);
 
   const nyWindow = getCelebrationWindow();
-  const showTimerCard = nowMs < NY_PROD_END_MS;
+  const showTimerCard = nyWindow.isCustom || nowMs < NY_PROD_END_MS;
   const isNyActive = nowMs >= nyWindow.startMs && nowMs < nyWindow.endMs;
   const remainingMs = isNyActive ? nyWindow.endMs - nowMs : Math.max(0, nyWindow.startMs - nowMs);
+
+  const handleScheduleClick = () => {
+    if (!onScheduleNewYearTest) return;
+    const [hhStr, mmStr] = scheduleTimeInput.split(':');
+    const hh = parseInt(hhStr, 10);
+    const mm = parseInt(mmStr, 10);
+    if (!Number.isFinite(hh) || !Number.isFinite(mm)) return;
+    const target = new Date();
+    target.setHours(hh, mm, 0, 0);
+    if (target.getTime() <= Date.now()) {
+      target.setDate(target.getDate() + 1);
+    }
+    onScheduleNewYearTest(target.getTime());
+  };
   return (
     <div className="max-w-md mx-auto w-full px-3 sm:px-4 pt-3 pb-24 space-y-3.5 min-h-[calc(100vh-3.5rem-3.5rem)]">
       {/* Share SumNote App Card */}
@@ -367,7 +389,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
       </div>
 
       {showTimerCard && (
-        <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light p-3.5 shadow-2xs">
+        <div className="bg-white dark:bg-navy rounded-lg border border-lightGray dark:border-navy-light p-3.5 shadow-2xs space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-7 h-7 rounded bg-navy/5 dark:bg-white/10 text-teal flex items-center justify-center shrink-0">
@@ -378,7 +400,9 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
                   New Year 2027 Timer
                 </p>
                 <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
-                  Activates 01 Jan 2027, 12:00 AM IST
+                  {nyWindow.isCustom
+                    ? `Scheduled for ${new Date(nyWindow.startMs).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}`
+                    : 'Activates 01 Jan 2027, 12:00 AM IST'}
                 </p>
               </div>
             </div>
@@ -388,6 +412,34 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
               </span>
             </div>
           </div>
+
+          {onScheduleNewYearTest && (
+            <div className="pt-2 border-t border-lightGray dark:border-navy-light flex items-center justify-between gap-2">
+              <input
+                type="time"
+                value={scheduleTimeInput}
+                onChange={(e) => setScheduleTimeInput(e.target.value)}
+                aria-label="Schedule New Year test time"
+                className="flex-1 min-w-0 px-2 py-1.5 text-xs font-mono rounded border border-lightGray dark:border-navy-light bg-warmWhite dark:bg-navy-dark text-navy dark:text-white"
+              />
+              <button
+                type="button"
+                onClick={handleScheduleClick}
+                className="px-3 py-1.5 rounded bg-teal text-white text-xs font-semibold shrink-0 hover:opacity-90"
+              >
+                Schedule
+              </button>
+              {nyWindow.isCustom && onClearNewYearSchedule && (
+                <button
+                  type="button"
+                  onClick={onClearNewYearSchedule}
+                  className="px-2.5 py-1.5 rounded border border-lightGray dark:border-navy-light text-xs font-medium text-gray-600 dark:text-gray-300 shrink-0"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -48,6 +48,7 @@ interface AppUpdatePluginInterface {
     sha256?: string;
   }): Promise<{ shown: boolean }>;
   cancelUpdateNotification(): Promise<void>;
+  setImmersiveFullscreen(options: { enabled: boolean }): Promise<void>;
   checkLatestRelease(options: { repo: string }): Promise<{
     tagName: string;
     latestVersion: string;
@@ -65,7 +66,7 @@ interface AppUpdatePluginInterface {
 const NativeAppUpdate = registerPlugin<AppUpdatePluginInterface>('AppUpdate');
 
 export const DEFAULT_GITHUB_REPO = 'roopakgowravarapu/calci';
-export const FALLBACK_APP_VERSION = '1.5.2';
+export const FALLBACK_APP_VERSION = '1.5.3';
 const REPO_STORAGE_KEY = 'sumnote_update_repo';
 
 export { compareVersions };
@@ -490,6 +491,15 @@ export async function downloadAndInstallAppUpdate(
     if (listener) {
       await listener.remove().catch(() => {});
     }
+  }
+}
+
+export async function setNativeImmersiveFullscreen(enabled: boolean): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await NativeAppUpdate.setImmersiveFullscreen({ enabled });
+  } catch {
+    // ignore on older/web environments
   }
 }
 
