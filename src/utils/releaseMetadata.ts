@@ -81,6 +81,7 @@ export function normalizeReleaseEntry(raw: any): ReleaseMetadataEntry | null {
     typeof raw.sha256 === 'string' && raw.sha256.trim().length > 0
       ? raw.sha256.trim().toLowerCase()
       : undefined;
+  const mandatory = Boolean(raw.mandatory);
 
   return {
     versionName,
@@ -91,6 +92,7 @@ export function normalizeReleaseEntry(raw: any): ReleaseMetadataEntry | null {
     downloadUrl,
     assetSizeBytes,
     sha256,
+    mandatory,
   };
 }
 

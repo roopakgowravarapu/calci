@@ -54,4 +54,5 @@ export interface ReleaseMetadataEntry {
   downloadUrl: string;
   assetSizeBytes?: number;
   sha256?: string;
+  mandatory?: boolean;
 }

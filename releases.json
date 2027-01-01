@@ -1,7 +1,21 @@
 {
-  "approvedVersion": "1.5.6",
-  "approvedVersionCode": 35,
+  "approvedVersion": "2.0.0",
+  "approvedVersionCode": 36,
   "releases": [
+    {
+      "versionName": "2.0.0",
+      "versionCode": 36,
+      "releaseDate": "2027-01-01",
+      "status": "published",
+      "mandatory": true,
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v2.0.0/SumNote-v2.0.0.apk",
+      "assetSizeBytes": 1392000,
+      "changelog": [
+        "Added live IST date and time with seconds beside SumNote in the header.",
+        "Reset the full-screen immersive New Year 2027 celebration for one-time playback until midnight IST.",
+        "Made toast notifications compact and enforced mandatory update verification."
+      ]
+    },
     {
       "versionName": "1.5.6",
       "versionCode": 35,

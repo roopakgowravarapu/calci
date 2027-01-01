@@ -98,6 +98,7 @@ export const App: React.FC = () => {
       installedRelease,
       isInstalledWithdrawn: false,
       isCorrectiveUpdate: false,
+      isMandatory: false,
       source: 'remote-catalog',
     };
   });
@@ -315,7 +316,7 @@ export const App: React.FC = () => {
   }, [runUpdateCheck]);
 
   const handleLaterUpdate = useCallback(() => {
-    if (isDownloadingUpdate) return;
+    if (isDownloadingUpdate || updateResult?.isMandatory) return;
     if (updateResult?.latestVersion) {
       dismissedUpdateVersionRef.current = updateResult.latestVersion;
     }
@@ -325,6 +326,14 @@ export const App: React.FC = () => {
       notifyIfUpdateAvailable(updateResult, { promptForPermission: true }).catch(() => {});
     }
   }, [isDownloadingUpdate, updateResult]);
+
+  const handleExitAppForMandatoryUpdate = useCallback(() => {
+    if (Capacitor.isNativePlatform()) {
+      CapApp.exitApp();
+    } else {
+      window.close();
+    }
+  }, []);
 
   const handleUpdateNow = useCallback(async () => {
     if (!updateResult?.downloadUrl || isDownloadingUpdate) {
@@ -473,7 +482,11 @@ export const App: React.FC = () => {
           handleDismissAnnouncement();
         }
       } else if (isUpdatePopupOpen) {
-        handleLaterUpdate();
+        if (updateResult?.isMandatory) {
+          handleExitAppForMandatoryUpdate();
+        } else {
+          handleLaterUpdate();
+        }
       } else if (isWhatsNewOpen) {
         setIsWhatsNewOpen(false);
       } else if (isShareAppModalOpen) {
@@ -503,6 +516,8 @@ export const App: React.FC = () => {
     activeAnnouncement,
     handleDismissAnnouncement,
     isUpdatePopupOpen,
+    updateResult?.isMandatory,
+    handleExitAppForMandatoryUpdate,
     isWhatsNewOpen,
     handleLaterUpdate,
     isShareAppModalOpen,
@@ -812,6 +827,7 @@ export const App: React.FC = () => {
         errorMessage={updateError}
         onUpdateNow={handleUpdateNow}
         onLater={handleLaterUpdate}
+        onExitApp={handleExitAppForMandatoryUpdate}
       />
 
       {/* Installed Version What's New Pop-up */}

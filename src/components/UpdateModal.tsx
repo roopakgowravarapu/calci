@@ -15,6 +15,7 @@ interface UpdateModalProps {
   errorMessage: string | null;
   onUpdateNow: () => void;
   onLater: () => void;
+  onExitApp?: () => void;
 }
 
 /**
@@ -29,10 +30,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   errorMessage,
   onUpdateNow,
   onLater,
+  onExitApp,
 }) => {
   if (!isOpen || !result || !result.updateAvailable) return null;
 
   const sizeText = formatBytes(result.assetSizeBytes);
+  const isMandatory = Boolean(result.isMandatory);
 
   return (
     <div
@@ -60,7 +63,11 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 id="update-modal-title"
                 className="text-sm font-bold text-navy dark:text-white leading-tight"
               >
-                {result.isCorrectiveUpdate ? 'Corrective Update Available' : 'New Update Available'}
+                {result.isCorrectiveUpdate
+                  ? 'Corrective Update Available'
+                  : isMandatory
+                    ? 'Required Update Available'
+                    : 'New Update Available'}
               </h2>
               <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate mt-0.5">
                 {result.releaseDate ? `Released ${result.releaseDate}` : 'SumNote Update'}
@@ -68,7 +75,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             </div>
           </div>
 
-          {!isDownloading && (
+          {!isDownloading && !isMandatory && (
             <button
               type="button"
               onClick={onLater}
@@ -165,23 +172,30 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
           )}
         </div>
 
-        {/* Bottom Buttons: Later & Update Now */}
+        {/* Bottom Buttons: Exit (if mandatory) or Later & Update Now */}
         {!isDownloading && (
-          <div className="grid grid-cols-2 gap-2.5 px-4 py-3 border-t border-lightGray dark:border-navy-light bg-warmWhite/40 dark:bg-navy-dark/40">
-            <button
-              type="button"
-              onClick={onLater}
-              className="py-2 px-3 rounded border border-lightGray-border dark:border-navy-light text-xs font-semibold text-navy dark:text-gray-200 hover:border-teal transition-colors"
-            >
-              Later
-            </button>
-            <button
-              type="button"
-              onClick={onUpdateNow}
-              className="py-2 px-3 rounded bg-teal hover:bg-teal-dark active:scale-[0.98] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
-            >
-              <span>Update Now</span>
-            </button>
+          <div className="px-4 py-3 border-t border-lightGray dark:border-navy-light bg-warmWhite/40 dark:bg-navy-dark/40 space-y-2">
+            {isMandatory && (
+              <p className="text-[11px] text-center font-medium text-amber-700 dark:text-amber-300">
+                This update is required to continue using SumNote.
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={isMandatory ? (onExitApp || onLater) : onLater}
+                className="py-2 px-3 rounded border border-lightGray-border dark:border-navy-light text-xs font-semibold text-navy dark:text-gray-200 hover:border-teal transition-colors"
+              >
+                {isMandatory ? 'Close App' : 'Later'}
+              </button>
+              <button
+                type="button"
+                onClick={onUpdateNow}
+                className="py-2 px-3 rounded bg-teal hover:bg-teal-dark active:scale-[0.98] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+              >
+                <span>Update Now</span>
+              </button>
+            </div>
           </div>
         )}
       </div>

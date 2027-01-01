@@ -66,7 +66,7 @@ interface AppUpdatePluginInterface {
 const NativeAppUpdate = registerPlugin<AppUpdatePluginInterface>('AppUpdate');
 
 export const DEFAULT_GITHUB_REPO = 'roopakgowravarapu/calci';
-export const FALLBACK_APP_VERSION = '1.5.6';
+export const FALLBACK_APP_VERSION = '2.0.0';
 const REPO_STORAGE_KEY = 'sumnote_update_repo';
 
 export { compareVersions };
@@ -161,6 +161,7 @@ export interface UpdateCheckResult {
   installedRelease: ReleaseMetadataEntry | null;
   isInstalledWithdrawn: boolean;
   isCorrectiveUpdate: boolean;
+  isMandatory: boolean;
   source: 'remote-catalog' | 'github-release' | 'mock';
 }
 
@@ -233,6 +234,7 @@ function buildResult(
     installedRelease,
     isInstalledWithdrawn,
     isCorrectiveUpdate,
+    isMandatory: Boolean(updateAvailable && latest?.mandatory),
     source,
   };
 }
