@@ -75,15 +75,15 @@ export const Header: React.FC<HeaderProps> = ({
             ₹
           </div>
           <div className="min-w-0">
-            <div className="flex items-baseline gap-1.5 flex-wrap">
-              <h1 className="text-base font-bold text-navy dark:text-white tracking-tight leading-none">
+            <div className="flex items-center gap-2">
+              <h1 className="text-base font-bold text-navy dark:text-white tracking-tight leading-none shrink-0">
                 {getTabTitle()}
               </h1>
-              <span className="text-[10px] font-mono font-medium text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                {ist.dateStr}, {ist.timeStr} IST
+              <span className="pl-2 border-l border-lightGray-border dark:border-navy-light text-[11px] font-sans font-medium tabular-nums text-gray-500 dark:text-gray-400 leading-none whitespace-nowrap">
+                {ist.dateStr} · {ist.timeStr} IST
               </span>
             </div>
-            <p className="text-[10px] uppercase font-medium text-teal dark:text-teal-light tracking-wider mt-0.5 truncate">
+            <p className="text-[10px] uppercase font-medium text-teal dark:text-teal-light tracking-wider mt-1 truncate">
               {activeTab === 'cash' ? 'Denomination Counter' : 'Financial Utility'}
             </p>
           </div>
