@@ -377,6 +377,31 @@ export const App: React.FC = () => {
     storage.setSettings(settings);
   }, [settings]);
 
+  // Prevent background page scrolling while any modal or full-screen overlay is open
+  const hasBlockingOverlay =
+    isUpdatePopupOpen ||
+    isWhatsNewOpen ||
+    Boolean(activeAnnouncement) ||
+    showNyCelebration ||
+    isShareOpen ||
+    isSaveNoteDialogOpen ||
+    isAddModalOpen ||
+    isShareAppModalOpen;
+
+  useEffect(() => {
+    if (hasBlockingOverlay) {
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+    };
+  }, [hasBlockingOverlay]);
+
   // Evaluate IST New Year 2027 activation window on mount, resume, and exact boundary timestamps
   const evaluateNewYearWindow = useCallback(() => {
     const nowMs = Date.now();

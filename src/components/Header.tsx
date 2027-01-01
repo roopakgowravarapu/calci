@@ -1,6 +1,31 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Edit3, Check, RotateCcw, Share2, Plus } from 'lucide-react';
 import { ActiveTab } from '../types';
+
+function formatIstDateTime(nowMs: number): { dateStr: string; timeStr: string } {
+  const dateObj = new Date(nowMs);
+  try {
+    const dateStr = new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).format(dateObj);
+    const timeStr = new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true,
+    }).format(dateObj);
+    return { dateStr, timeStr };
+  } catch {
+    return {
+      dateStr: dateObj.toLocaleDateString('en-IN'),
+      timeStr: dateObj.toLocaleTimeString('en-IN'),
+    };
+  }
+}
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -21,6 +46,15 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenShare,
   hasQuantities,
 }) => {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const ist = formatIstDateTime(nowMs);
+
   const getTabTitle = () => {
     switch (activeTab) {
       case 'cash':
@@ -105,6 +139,14 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
         )}
+      </div>
+
+      {/* Dedicated IST Date & Time Bar */}
+      <div className="max-w-md mx-auto mt-2 pt-1.5 border-t border-lightGray/70 dark:border-navy-light/70 flex items-center justify-between text-[11px] font-medium text-gray-600 dark:text-gray-300">
+        <span>{ist.dateStr}</span>
+        <span className="font-mono text-navy dark:text-teal-light font-semibold">
+          {ist.timeStr} IST
+        </span>
       </div>
     </header>
   );

@@ -1,7 +1,20 @@
 {
-  "approvedVersion": "1.5.4",
-  "approvedVersionCode": 33,
+  "approvedVersion": "1.5.5",
+  "approvedVersionCode": 34,
   "releases": [
+    {
+      "versionName": "1.5.5",
+      "versionCode": 34,
+      "releaseDate": "2027-01-01",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.5.5/SumNote-v1.5.5.apk",
+      "assetSizeBytes": 1391000,
+      "changelog": [
+        "Added a dedicated live IST date and time readout in the SumNote header.",
+        "Made the Update Size clearly visible in the Update Available pop-up.",
+        "Locked background scrolling while update and modal pop-ups are open."
+      ]
+    },
     {
       "versionName": "1.5.4",
       "versionCode": 33,

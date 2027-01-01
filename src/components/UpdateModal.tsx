@@ -36,7 +36,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overscroll-none"
       role="presentation"
     >
       <div
@@ -62,9 +62,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               >
                 {result.isCorrectiveUpdate ? 'Corrective Update Available' : 'New Update Available'}
               </h2>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400 font-mono truncate mt-0.5">
-                v{result.currentVersion} → v{result.latestVersion}
-                {sizeText ? ` • ${sizeText}` : ''}
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate mt-0.5">
+                {result.releaseDate ? `Released ${result.releaseDate}` : 'SumNote Update'}
               </p>
             </div>
           </div>
@@ -81,17 +80,42 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
           )}
         </div>
 
+        {/* Clear Version & Update Size Summary */}
+        <div className="px-4 pt-3.5 pb-1">
+          <div className="grid grid-cols-3 gap-2 p-2.5 rounded border border-lightGray dark:border-navy-light bg-warmWhite/60 dark:bg-navy-dark/50 text-center">
+            <div>
+              <p className="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                Installed
+              </p>
+              <p className="text-xs font-bold font-mono text-navy dark:text-white mt-0.5">
+                v{result.currentVersion}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                Latest
+              </p>
+              <p className="text-xs font-bold font-mono text-teal mt-0.5">
+                v{result.latestVersion}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                Update Size
+              </p>
+              <p className="text-xs font-bold font-mono text-navy dark:text-white mt-0.5">
+                {sizeText || '~1.4 MB'}
+              </p>
+            </div>
+          </div>
+        </div>
+
         {/* Version-specific What's New Changelog */}
-        <div className="px-4 py-3.5 space-y-2.5">
+        <div className="px-4 py-3 space-y-2.5">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-navy dark:text-white">
               What&apos;s New
             </h3>
-            {result.releaseDate && (
-              <span className="text-[10px] text-gray-500 dark:text-gray-400">
-                {result.releaseDate}
-              </span>
-            )}
           </div>
 
           <div className="max-h-40 overflow-y-auto pr-1">
