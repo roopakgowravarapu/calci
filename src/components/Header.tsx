@@ -24,13 +24,18 @@ function formatCompactIst(nowMs: number): { dateStr: string; timeStr: string } {
       timeZone: 'Asia/Kolkata',
       hour: '2-digit',
       minute: '2-digit',
+      second: '2-digit',
       hour12: true,
-    }).format(dateObj);
+    })
+      .format(dateObj)
+      .toUpperCase();
     return { dateStr, timeStr };
   } catch {
     return {
       dateStr: dateObj.toLocaleDateString('en-IN'),
-      timeStr: dateObj.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+      timeStr: dateObj
+        .toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        .toUpperCase(),
     };
   }
 }
@@ -47,7 +52,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 15000);
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -79,7 +84,7 @@ export const Header: React.FC<HeaderProps> = ({
               <h1 className="text-base font-bold text-navy dark:text-white tracking-tight leading-none shrink-0">
                 {getTabTitle()}
               </h1>
-              <span className="pl-2 border-l border-lightGray-border dark:border-navy-light text-[11px] font-sans font-medium tabular-nums text-gray-500 dark:text-gray-400 leading-none whitespace-nowrap">
+              <span className="px-1.5 py-0.5 rounded bg-navy/[0.04] dark:bg-white/[0.07] border border-lightGray dark:border-navy-light text-[10px] font-sans font-semibold tabular-nums text-navy/80 dark:text-gray-200 leading-none whitespace-nowrap">
                 {ist.dateStr} · {ist.timeStr} IST
               </span>
             </div>
