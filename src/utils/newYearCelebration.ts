@@ -4,7 +4,7 @@
 export const NY_PROD_START_MS = Date.parse('2027-01-01T11:00:00+05:30');
 export const NY_PROD_END_MS = Date.parse('2027-01-02T00:00:00+05:30');
 
-const PROD_SEEN_KEY = 'sumnote_ny2027_celebration_seen_v1';
+const PROD_SEEN_KEY = 'sumnote_ny2027_celebration_seen_v2';
 
 export function getCelebrationWindow(): {
   startMs: number;
