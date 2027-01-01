@@ -1,7 +1,18 @@
 {
-  "approvedVersion": "1.5.3",
-  "approvedVersionCode": 32,
+  "approvedVersion": "1.5.4",
+  "approvedVersionCode": 33,
   "releases": [
+    {
+      "versionName": "1.5.4",
+      "versionCode": 33,
+      "releaseDate": "2027-01-01",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.5.4/SumNote-v1.5.4.apk",
+      "changelog": [
+        "Set the full-screen immersive New Year 2027 celebration to activate at 11:00 AM IST on January 1, 2027.",
+        "Removed temporary timer and scheduling controls from Settings."
+      ]
+    },
     {
       "versionName": "1.5.3",
       "versionCode": 32,
