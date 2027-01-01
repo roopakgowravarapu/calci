@@ -14,7 +14,7 @@ interface ToastProps {
 
 export const Toast: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
   return (
-    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-full max-w-sm px-4 pointer-events-none">
+    <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-full max-w-sm px-4 pointer-events-none">
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onDismiss={onDismiss} />
       ))}
@@ -47,7 +47,7 @@ const ToastItem: React.FC<{ toast: ToastMessage; onDismiss: (id: string) => void
 
   return (
     <div
-      className={`pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded shadow-lg text-xs font-medium tracking-wide transition-all duration-200 animate-in fade-in slide-in-from-top-2 ${bgStyles}`}
+      className={`pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded shadow-lg text-xs font-medium tracking-wide transition-all duration-200 animate-in fade-in slide-in-from-bottom-2 ${bgStyles}`}
       role="status"
     >
       {icons}

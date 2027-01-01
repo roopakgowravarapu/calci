@@ -1,7 +1,19 @@
 {
-  "approvedVersion": "1.5.5",
-  "approvedVersionCode": 34,
+  "approvedVersion": "1.5.6",
+  "approvedVersionCode": 35,
   "releases": [
+    {
+      "versionName": "1.5.6",
+      "versionCode": 35,
+      "releaseDate": "2027-01-01",
+      "status": "published",
+      "downloadUrl": "https://github.com/roopakgowravarapu/calci/releases/download/v1.5.6/SumNote-v1.5.6.apk",
+      "assetSizeBytes": 1391200,
+      "changelog": [
+        "Moved the dedicated IST date and time display into Settings so it never mixes with the top header or status bar.",
+        "Moved toast alerts cleanly above the bottom navigation bar so they do not cover the header actions."
+      ]
+    },
     {
       "versionName": "1.5.5",
       "versionCode": 34,
