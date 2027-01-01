@@ -14,7 +14,7 @@ interface ToastProps {
 
 export const Toast: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
   return (
-    <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-full max-w-sm px-4 pointer-events-none">
+    <div className="fixed top-[max(0.65rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-1.5 w-auto max-w-[calc(100vw-2rem)] pointer-events-none">
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onDismiss={onDismiss} />
       ))}
@@ -40,14 +40,14 @@ const ToastItem: React.FC<{ toast: ToastMessage; onDismiss: (id: string) => void
   }[toast.type];
 
   const icons = {
-    success: <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />,
-    error: <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />,
-    info: <Info className="w-4 h-4 text-teal-light shrink-0" />,
+    success: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />,
+    error: <AlertCircle className="w-3.5 h-3.5 text-red-400 shrink-0" />,
+    info: <Info className="w-3.5 h-3.5 text-teal-light shrink-0" />,
   }[toast.type];
 
   return (
     <div
-      className={`pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded shadow-lg text-xs font-medium tracking-wide transition-all duration-200 animate-in fade-in slide-in-from-bottom-2 ${bgStyles}`}
+      className={`pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded shadow-md text-[11px] font-medium tracking-wide transition-all duration-200 animate-in fade-in slide-in-from-top-2 ${bgStyles}`}
       role="status"
     >
       {icons}
